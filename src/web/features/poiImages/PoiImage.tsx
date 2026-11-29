@@ -5,7 +5,8 @@ import type { WorldCtx } from '../../app/feature.js';
 import { PoiImageDialog, type PoiImageDialogMode, type PoiPicture } from './PoiImageDialog.js';
 
 /**
- * A POI picture as a button that opens it large (16:9 box, so nothing moves while it loads; loaded lazily). `children`
+ * A POI picture as a button that opens it large (16:9 box, so nothing moves while it loads; loaded lazily). It shows
+ * the small file; the large one loads only in the dialog. `children`
  * renders under it and gets `report()` to open the report form directly.
  */
 export function PoiImage({ picture, ctx, className = '', label, children }: {
@@ -26,10 +27,10 @@ export function PoiImage({ picture, ctx, className = '', label, children }: {
         className={`relative block aspect-video w-full overflow-hidden bg-bg focus-ring ${className}`}
       >
         <img
-          src={poiImageUrl(version, picture.entry)}
+          src={poiImageUrl(version, picture.entry, 'small')}
           alt={t('poiImage.alt', { name: picture.name })}
-          width={1280}
-          height={720}
+          width={picture.entry.small.w}
+          height={picture.entry.small.h}
           loading="lazy"
           decoding="async"
           className="size-full object-cover transition-[filter] duration-100 hover:brightness-110"

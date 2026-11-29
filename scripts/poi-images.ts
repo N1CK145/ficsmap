@@ -2,20 +2,24 @@
  * The dataset part `poi-images`: one in-game picture per point of interest, from the maintainer's screenshot folder
  * (`--poi-shots`, default `data-local/poi-shots`; game content, never in the repository):
  *
- * - `raw/<poiId>/<view>.jpg`: the automatic shots, several views per POI;
+ * - `raw/<poiId>/<view>.jpg`: the automatic shots, several views per POI (1600x900);
+ * - `raw-hd/<poiId>/view-1.jpg`: the picked view taken again in Full HD (1920x1080); used instead of the picked view
+ *   when it exists;
  * - `choices.jsonl`: the maintainer's pick per POI, lines `{"id", "view", "undo"?}`; `view` null = no usable
  *   picture; the last line of an id wins, a line with `"undo": true` takes the pick back;
  * - `manual/<file>` with `manual/manifest.jsonl` (`{"id", "photo"}`, `photo` null = skipped, last line wins): pictures
  *   taken by hand (cave entrances). A manual picture wins over a picked one.
  *
- * Writes `poi-images/<poiId>.webp` (1280x720, cropped to fill) and `poi-images/index.json` (src/shared/poiImages.ts).
+ * Writes two webp files per POI into `poi-images/`: `<poiId>.small.webp` (960x540, cropped to fill) and
+ * `<poiId>.large.webp` (the source's size, scaled down to fit 1920x1080, never up), and `poi-images/index.json`
+ * (src/shared/poiImages.ts).
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import {
-  POI_ID_RE, POI_IMAGE_HEIGHT, POI_IMAGE_WIDTH, POI_IMAGES_DIR, type PoiImageIndex, type PoiImageSource,
+  POI_ID_RE, POI_IMAGE_LARGE_MAX, POI_IMAGE_SMALL, POI_IMAGES_DIR, type PoiImageFile, type PoiImageIndex, type PoiImageSource,
 } from '../src/shared/poiImages.js';
 
 export class PoiImageBuildError extends Error {
@@ -25,8 +29,8 @@ export class PoiImageBuildError extends Error {
   }
 }
 
-/** webp quality of the pictures. */
-export const POI_IMAGE_QUALITY = 80;
+/** webp quality of the small and the large pictures. */
+export const POI_IMAGE_QUALITY = { small: 80, large: 85 } as const;
 
 /** A plain file name: no folders, no `..`. */
 const FILE_RE = /^[A-Za-z0-9_.-]{1,128}$/;
@@ -86,7 +90,8 @@ export function readManual(text: string, problems: string[] = []): Map<string, s
   return photos;
 }
 
-export interface PoiImageInput { id: string; path: string; source: PoiImageSource }
+/** `hd`: an automatic picture from `raw-hd/` (else from `raw/`). */
+export interface PoiImageInput { id: string; path: string; source: PoiImageSource; hd: boolean }
 
 export interface PoiImagePlan {
   inputs: PoiImageInput[];
@@ -97,7 +102,8 @@ export interface PoiImagePlan {
 }
 
 /**
- * Which picture each POI gets: the manual one if there is one, else the picked view. With `known` (the dataset's
+ * Which picture each POI gets: the manual one if there is one, else the picked view in Full HD (`raw-hd/`), else the
+ * picked view itself. With `known` (the dataset's
  * collectibles and cave entrances) pictures of other POIs are left out. Fails on unsafe ids or file names and on
  * missing files.
  */
@@ -110,13 +116,14 @@ export function planPoiImages(dir: string, known?: ReadonlySet<string>): PoiImag
   let none = 0;
   for (const [id, view] of picks) {
     if (view === null) { none++; continue; }
-    chosen.set(id, { id, path: join(dir, 'raw', id, view), source: 'auto' });
+    const hd = join(dir, 'raw-hd', id, 'view-1.jpg');
+    chosen.set(id, existsSync(hd) ? { id, path: hd, source: 'auto', hd: true } : { id, path: join(dir, 'raw', id, view), source: 'auto', hd: false });
     if (!safeFile(view)) problems.push(`choices.jsonl: ${id} has an unsafe view file name ${JSON.stringify(view)}`);
   }
   for (const [id, photo] of manual) {
     if (photo === null) continue;
     if (picks.get(id) === null) none--;
-    chosen.set(id, { id, path: join(dir, 'manual', photo), source: 'manual' });
+    chosen.set(id, { id, path: join(dir, 'manual', photo), source: 'manual', hd: false });
     if (!safeFile(photo)) problems.push(`manual/manifest.jsonl: ${id} has an unsafe file name ${JSON.stringify(photo)}`);
   }
   const unknown: string[] = [];
@@ -131,19 +138,27 @@ export function planPoiImages(dir: string, known?: ReadonlySet<string>): PoiImag
   return { inputs, none, unknown };
 }
 
-/** One picture as webp: scaled and cropped to fill 1280x720, metadata dropped. */
-export async function encodePoiImage(path: string): Promise<Buffer> {
-  return sharp(path)
-    .resize(POI_IMAGE_WIDTH, POI_IMAGE_HEIGHT, { fit: 'cover', position: 'centre' })
-    .webp({ quality: POI_IMAGE_QUALITY })
-    .toBuffer();
+export interface EncodedPoiImage { small: Buffer; large: Buffer; smallSize: { w: number; h: number }; largeSize: { w: number; h: number } }
+
+/** One picture as two webp files (small: cropped to fill 960x540; large: the source's size, at most 1920x1080), metadata dropped. */
+export async function encodePoiImage(path: string): Promise<EncodedPoiImage> {
+  const [small, large] = await Promise.all([
+    sharp(path).resize(POI_IMAGE_SMALL.w, POI_IMAGE_SMALL.h, { fit: 'cover', position: 'centre' })
+      .webp({ quality: POI_IMAGE_QUALITY.small }).toBuffer({ resolveWithObject: true }),
+    sharp(path).resize(POI_IMAGE_LARGE_MAX.w, POI_IMAGE_LARGE_MAX.h, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: POI_IMAGE_QUALITY.large }).toBuffer({ resolveWithObject: true }),
+  ]);
+  return {
+    small: small.data, large: large.data,
+    smallSize: { w: small.info.width, h: small.info.height }, largeSize: { w: large.info.width, h: large.info.height },
+  };
 }
 
-export interface PoiImageResult { auto: number; manual: number; none: number; unknown: string[]; bytes: number }
+export interface PoiImageResult { auto: number; /** Of them from `raw-hd/`. */ hd: number; manual: number; none: number; unknown: string[]; bytes: { small: number; large: number } }
 
 /**
- * Writes `<out>/poi-images/` from `--poi-shots`: replaces the folder (pictures dropped since the last build go), one
- * webp per POI and `index.json`. `concurrency` pictures are encoded at once.
+ * Writes `<out>/poi-images/` from `--poi-shots`: replaces the folder (pictures dropped since the last build go), two
+ * webp files per POI and `index.json`. `concurrency` pictures are encoded at once.
  */
 export async function writePoiImages(
   dir: string, out: string, opts: { known?: ReadonlySet<string>; log?: (line: string) => void; concurrency?: number } = {},
@@ -153,16 +168,24 @@ export async function writePoiImages(
   rmSync(target, { recursive: true, force: true });
   mkdirSync(target, { recursive: true });
   const index: PoiImageIndex = {};
-  let bytes = 0;
+  const bytes = { small: 0, large: 0 };
   let next = 0;
   const worker = async () => {
     while (next < plan.inputs.length) {
       const input = plan.inputs[next++]!;
-      const webp = await encodePoiImage(input.path);
-      const file = `${input.id}.webp`;
-      writeFileSync(join(target, file), webp);
-      index[input.id] = { file, hash: createHash('sha256').update(webp).digest('hex').slice(0, 12), source: input.source };
-      bytes += webp.byteLength;
+      const img = await encodePoiImage(input.path);
+      const write = (size: 'small' | 'large', data: Buffer, px: { w: number; h: number }): PoiImageFile => {
+        const file = `${input.id}.${size}.webp`;
+        writeFileSync(join(target, file), data);
+        bytes[size] += data.byteLength;
+        return { file, ...px };
+      };
+      index[input.id] = {
+        small: write('small', img.small, img.smallSize),
+        large: write('large', img.large, img.largeSize),
+        hash: createHash('sha256').update(img.small).update(img.large).digest('hex').slice(0, 12),
+        source: input.source,
+      };
       if (next % 200 === 0) opts.log?.(`  ${next}/${plan.inputs.length} pictures`);
     }
   };
@@ -172,7 +195,8 @@ export async function writePoiImages(
   for (const id of Object.keys(index).sort()) sorted[id] = index[id]!;
   writeFileSync(join(target, 'index.json'), JSON.stringify(sorted));
   const count = (s: PoiImageSource) => Object.values(sorted).filter(e => e.source === s).length;
-  return { auto: count('auto'), manual: count('manual'), none: plan.none, unknown: plan.unknown, bytes };
+  const hd = plan.inputs.filter(i => i.hd).length;
+  return { auto: count('auto'), hd, manual: count('manual'), none: plan.none, unknown: plan.unknown, bytes };
 }
 
 /** The summary line of the dataset build. */
@@ -180,5 +204,5 @@ export function poiImageSummary(r: PoiImageResult): string {
   const unknown = r.unknown.length
     ? `, ${r.unknown.length} left out for POIs not in the dataset (${r.unknown.slice(0, 5).join(', ')}${r.unknown.length > 5 ? ', ...' : ''})`
     : '';
-  return `${r.auto + r.manual} pictures (${r.auto} auto, ${r.manual} manual), ${r.none} POIs without a usable picture${unknown}, ${(r.bytes / 1e6).toFixed(1)} MB`;
+  return `${r.auto + r.manual} pictures (${r.auto} auto, ${r.hd} of them Full HD; ${r.manual} manual), ${r.none} POIs without a usable picture${unknown}, ${(r.bytes.small / 1e6).toFixed(1)} MB small + ${(r.bytes.large / 1e6).toFixed(1)} MB large`;
 }

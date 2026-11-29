@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
 import { OPTIONAL_PARTS, selectParts } from '../../scripts/build-dataset.js';
 import {
-  hasPoiShots, planPoiImages, PoiImageBuildError, poiImageSummary, readChoices, readManual, writePoiImages,
+  encodePoiImage, hasPoiShots, planPoiImages, PoiImageBuildError, poiImageSummary, readChoices, readManual, writePoiImages,
 } from '../../scripts/poi-images.js';
 import {
   caveEntranceId, caveEntranceIds, parseCaveEntranceId, poiImageIndexUrl, poiImageUrl, type PoiImageIndex,
@@ -107,27 +107,61 @@ describe('planPoiImages', () => {
 });
 
 describe('writePoiImages', () => {
-  it('writes 1280x720 webp files and an index with hash and source', async () => {
+  it('writes a small and a large webp per POI and an index with sizes, hash and source', async () => {
     const dir = await shots();
     const out = tmp();
     mkdirSync(join(out, 'poi-images'));
     writeFileSync(join(out, 'poi-images', 'OLD_1.webp'), 'stale');
     const result = await writePoiImages(dir, out, { concurrency: 2 });
-    expect(result).toMatchObject({ auto: 1, manual: 2, none: 1, unknown: [] });
+    expect(result).toMatchObject({ auto: 1, hd: 0, manual: 2, none: 1, unknown: [] });
     const index = JSON.parse(readFileSync(join(out, 'poi-images', 'index.json'), 'utf8')) as PoiImageIndex;
     expect(Object.keys(index)).toEqual(['A_1', 'cave-1-entrance-1', 'cave-1-entrance-2']);
-    expect(index.A_1).toEqual({ file: 'A_1.webp', hash: expect.stringMatching(/^[0-9a-f]{12}$/), source: 'auto' });
-    expect(index['cave-1-entrance-1']!.source).toBe('manual');
+    // The small picture always fills 960x540; the large one keeps the (tiny) source's size, never scaled up.
+    expect(index.A_1).toEqual({
+      small: { file: 'A_1.small.webp', w: 960, h: 540 },
+      large: { file: 'A_1.large.webp', w: 32, h: 18 },
+      hash: expect.stringMatching(/^[0-9a-f]{12}$/),
+      source: 'auto',
+    });
+    expect(index['cave-1-entrance-1']).toMatchObject({ source: 'manual', large: { w: 64, h: 36 } });
+    expect(index['cave-1-entrance-2']!.large).toMatchObject({ w: 40, h: 40 });
     for (const e of Object.values(index)) {
-      const meta = await sharp(join(out, 'poi-images', e.file)).metadata();
-      expect([meta.format, meta.width, meta.height]).toEqual(['webp', 1280, 720]);
+      for (const f of [e.small, e.large]) {
+        const meta = await sharp(join(out, 'poi-images', f.file)).metadata();
+        expect([meta.format, meta.width, meta.height]).toEqual(['webp', f.w, f.h]);
+      }
     }
-    // The square manual picture is cropped to fill, not letterboxed: its edge keeps its colour.
-    const { data } = await sharp(join(out, 'poi-images', 'cave-1-entrance-2.webp')).raw().toBuffer({ resolveWithObject: true });
+    // The square manual picture is cropped to fill the small size, not letterboxed: its edge keeps its colour.
+    const { data } = await sharp(join(out, 'poi-images', 'cave-1-entrance-2.small.webp')).raw().toBuffer({ resolveWithObject: true });
     expect(data[1]).toBeGreaterThan(150);
     expect(existsSync(join(out, 'poi-images', 'OLD_1.webp'))).toBe(false);
-    expect(result.bytes).toBeGreaterThan(0);
-    expect(poiImageSummary(result)).toMatch(/^3 pictures \(1 auto, 2 manual\), 1 POIs without a usable picture, \d+\.\d MB$/);
+    expect(result.bytes.small).toBeGreaterThan(0);
+    expect(result.bytes.large).toBeGreaterThan(0);
+    expect(poiImageSummary(result)).toMatch(/^3 pictures \(1 auto, 0 of them Full HD; 2 manual\), 1 POIs without a usable picture, \d+\.\d MB small \+ \d+\.\d MB large$/);
+  });
+
+  it('takes the Full HD shot of a picked POI from raw-hd/ when there is one', async () => {
+    const dir = await shots();
+    mkdirSync(join(dir, 'raw-hd', 'A_1'), { recursive: true });
+    mkdirSync(join(dir, 'raw-hd', 'B_2'), { recursive: true });
+    await picture(join(dir, 'raw-hd', 'A_1', 'view-1.jpg'), { r: 10, g: 10, b: 10 }, 'jpeg', 48, 27);
+    // B_2 has no usable picture: a Full HD shot of it does not count.
+    await picture(join(dir, 'raw-hd', 'B_2', 'view-1.jpg'), { r: 10, g: 10, b: 10 }, 'jpeg', 48, 27);
+    const out = tmp();
+    const result = await writePoiImages(dir, out);
+    expect(result).toMatchObject({ auto: 1, hd: 1, manual: 2, none: 1 });
+    const index = JSON.parse(readFileSync(join(out, 'poi-images', 'index.json'), 'utf8')) as PoiImageIndex;
+    expect(index.A_1!.large).toMatchObject({ w: 48, h: 27 });
+    expect(index.B_2).toBeUndefined();
+    expect(poiImageSummary(result)).toContain('(1 auto, 1 of them Full HD; 2 manual)');
+  });
+
+  it('scales a large source down to fit 1920x1080, keeping its aspect', async () => {
+    const dir = tmp();
+    await picture(join(dir, 'big.png'), { r: 90, g: 90, b: 90 }, 'png', 3000, 1500);
+    const img = await encodePoiImage(join(dir, 'big.png'));
+    expect(img.largeSize).toEqual({ w: 1920, h: 960 });
+    expect(img.smallSize).toEqual({ w: 960, h: 540 });
   });
 
   it('gives the same hashes for the same input', async () => {
@@ -139,8 +173,8 @@ describe('writePoiImages', () => {
   });
 
   it('the summary names POIs left out', () => {
-    expect(poiImageSummary({ auto: 2, manual: 0, none: 0, unknown: ['a', 'b', 'c', 'd', 'e', 'f'], bytes: 1.5e6 }))
-      .toBe('2 pictures (2 auto, 0 manual), 0 POIs without a usable picture, 6 left out for POIs not in the dataset (a, b, c, d, e, ...), 1.5 MB');
+    expect(poiImageSummary({ auto: 2, manual: 0, none: 0, unknown: ['a', 'b', 'c', 'd', 'e', 'f'], hd: 1, bytes: { small: 1.5e6, large: 4.25e6 } }))
+      .toBe('2 pictures (2 auto, 1 of them Full HD; 0 manual), 0 POIs without a usable picture, 6 left out for POIs not in the dataset (a, b, c, d, e, ...), 1.5 MB small + 4.3 MB large');
   });
 });
 
@@ -170,7 +204,9 @@ describe('shared helpers', () => {
   });
 
   it('URLs carry the hash and encode the parts', () => {
-    expect(poiImageUrl('1.2.5.0', { file: 'A_1.webp', hash: 'abc123', source: 'auto' })).toBe('/data/1.2.5.0/poi-images/A_1.webp?v=abc123');
+    const entry = { small: { file: 'A_1.small.webp', w: 960, h: 540 }, large: { file: 'A_1.large.webp', w: 1600, h: 900 }, hash: 'abc123', source: 'auto' as const };
+    expect(poiImageUrl('1.2.5.0', entry, 'small')).toBe('/data/1.2.5.0/poi-images/A_1.small.webp?v=abc123');
+    expect(poiImageUrl('1.2.5.0', entry, 'large')).toBe('/data/1.2.5.0/poi-images/A_1.large.webp?v=abc123');
     expect(poiImageIndexUrl('1 2')).toBe('/data/1%202/poi-images/index.json');
   });
 });

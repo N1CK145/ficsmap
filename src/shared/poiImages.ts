@@ -10,9 +10,10 @@
 /** The folder of the pictures inside a dataset version. */
 export const POI_IMAGES_DIR = 'poi-images';
 
-/** Size of every picture in the dataset (16:9). */
-export const POI_IMAGE_WIDTH = 1280;
-export const POI_IMAGE_HEIGHT = 720;
+/** The small picture (item panel, cave box): always this size (16:9, cropped to fill). */
+export const POI_IMAGE_SMALL = { w: 960, h: 540 } as const;
+/** The large picture (dialog): the source's own size, scaled down to fit Full HD, never up. */
+export const POI_IMAGE_LARGE_MAX = { w: 1920, h: 1080 } as const;
 
 /** A POI id: also the picture's file name, so only safe characters. */
 export const POI_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -22,10 +23,18 @@ export const POI_IMAGE_HASH_RE = /^[0-9a-f]{8,64}$/;
 /** Where a picture comes from: picked from the automatic run, or taken by hand (cave entrances). */
 export type PoiImageSource = 'auto' | 'manual';
 
+/** One file of a picture: its name inside `poi-images/` and its size in pixels. */
+export interface PoiImageFile { file: string; w: number; h: number }
+
+/** The two sizes of a picture. */
+export type PoiImageSize = 'small' | 'large';
+
 export interface PoiImageEntry {
-  /** File name inside `poi-images/`. */
-  file: string;
-  /** Short content hash: part of the URL, so the file may be cached forever. */
+  /** 960x540, loaded when the POI is selected (item panel) or its cave box opens. */
+  small: PoiImageFile;
+  /** Up to 1920x1080 (the source's size), loaded only when the picture is opened large. */
+  large: PoiImageFile;
+  /** Short content hash of both files: part of the URLs (so the files may be cached forever) and of a report. */
   hash: string;
   source: PoiImageSource;
 }
@@ -33,9 +42,9 @@ export interface PoiImageEntry {
 /** `poi-images/index.json`: POI id → picture. */
 export type PoiImageIndex = Record<string, PoiImageEntry>;
 
-/** The URL of a POI's picture; the hash in the query keeps a replaced picture from being served from cache. */
-export function poiImageUrl(version: string, entry: PoiImageEntry): string {
-  return `/data/${encodeURIComponent(version)}/${POI_IMAGES_DIR}/${encodeURIComponent(entry.file)}?v=${encodeURIComponent(entry.hash)}`;
+/** The URL of one size of a POI's picture; the hash in the query keeps a replaced picture from being served from cache. */
+export function poiImageUrl(version: string, entry: PoiImageEntry, size: PoiImageSize): string {
+  return `/data/${encodeURIComponent(version)}/${POI_IMAGES_DIR}/${encodeURIComponent(entry[size].file)}?v=${encodeURIComponent(entry.hash)}`;
 }
 
 /** The URL of the picture index of a dataset version. */

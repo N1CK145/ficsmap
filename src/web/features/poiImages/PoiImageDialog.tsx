@@ -39,12 +39,14 @@ export function PoiImageDialog({ picture, mode, onMode, onClose, worldId, versio
       {picture && (mode === 'view'
         ? (
           <div className="flex flex-col gap-3">
+            {/* The large file loads only now; the small one (already loaded for the thumbnail) shows meanwhile. */}
             <img
-              src={poiImageUrl(version, picture.entry)}
+              src={poiImageUrl(version, picture.entry, 'large')}
               alt={t('poiImage.alt', { name: picture.name })}
-              width={1280}
-              height={720}
-              className="aspect-video h-auto w-full bg-bg object-cover"
+              width={picture.entry.large.w}
+              height={picture.entry.large.h}
+              className="h-auto w-full bg-bg bg-cover object-contain"
+              style={{ backgroundImage: `url("${poiImageUrl(version, picture.entry, 'small')}")` }}
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs text-muted">{t('poiImage.credit')}</span>
@@ -86,10 +88,10 @@ function ReportForm({ picture, worldId, version, toast, onDone }: {
   return (
     <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); void send(); }}>
       <img
-        src={poiImageUrl(version, picture.entry)}
+        src={poiImageUrl(version, picture.entry, 'small')}
         alt={t('poiImage.alt', { name: picture.name })}
-        width={1280}
-        height={720}
+        width={picture.entry.small.w}
+        height={picture.entry.small.h}
         className="aspect-video h-auto w-full bg-bg object-cover"
       />
       <fieldset className="flex flex-col gap-1.5">

@@ -109,7 +109,7 @@ export function reportIssue(r: {
       '|---|---|',
       `| POI | ${r.kind} ${code(report.poi_id)} |`,
       `| Karte | ${r.link} |`,
-      `| Bild | ${code(report.image_hash)} (${r.entry.source === 'manual' ? 'von Hand' : 'automatisch'}, ${code(r.entry.file)}) |`,
+      `| Bild | ${code(report.image_hash)} (${r.entry.source === 'manual' ? 'von Hand' : 'automatisch'}, ${code(r.entry.large.file)}) |`,
       `| Datensatz | ${code(r.datasetVersion)} |`,
       `| Gemeldet von | ${code(r.reporterName)} |`,
       `| Meldung | Nr. ${report.id} in ficsmap |`,

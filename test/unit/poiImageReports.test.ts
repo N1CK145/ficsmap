@@ -39,7 +39,7 @@ describe('poiKind and poiLink', () => {
 });
 
 describe('reportIssue', () => {
-  const base = { kind: 'mercer_sphere', entry: { file: 'BP_WAT1_2.webp', hash: 'abcdef012345', source: 'auto' as const }, link: 'https://ficsmap.test/w/w-1?item=BP_WAT1_2', datasetVersion: '1.2.5.0', reporterName: 'Ada' };
+  const base = { kind: 'mercer_sphere', entry: { small: { file: 'BP_WAT1_2.small.webp', w: 960, h: 540 }, large: { file: 'BP_WAT1_2.large.webp', w: 1600, h: 900 }, hash: 'abcdef012345', source: 'auto' as const }, link: 'https://ficsmap.test/w/w-1?item=BP_WAT1_2', datasetVersion: '1.2.5.0', reporterName: 'Ada' };
   it('has a German title and body with everything the maintainer needs', () => {
     const { title, body } = reportIssue({ ...base, report: row() });
     expect(title).toBe('POI-Bild gemeldet: mercer_sphere BP_WAT1_2');
@@ -47,7 +47,7 @@ describe('reportIssue', () => {
     expect(body).toContain('_(keiner)_');
     expect(body).toContain('| POI | mercer_sphere `BP_WAT1_2` |');
     expect(body).toContain('| Karte | https://ficsmap.test/w/w-1?item=BP_WAT1_2 |');
-    expect(body).toContain('| Bild | `abcdef012345` (automatisch, `BP_WAT1_2.webp`) |');
+    expect(body).toContain('| Bild | `abcdef012345` (automatisch, `BP_WAT1_2.large.webp`) |');
     expect(body).toContain('| Datensatz | `1.2.5.0` |');
     expect(body).toContain('| Gemeldet von | `Ada` |');
   });
@@ -65,10 +65,10 @@ describe('loadPoiImageIndex', () => {
     expect(loadPoiImageIndex(dir, 'v1')).toBeNull();
     mkdirSync(join(dir, 'v1', 'poi-images'), { recursive: true });
     const file = join(dir, 'v1', 'poi-images', 'index.json');
-    writeFileSync(file, JSON.stringify({ A_1: { file: 'A_1.webp', hash: 'aaaaaaaaaaaa', source: 'auto' } }));
+    writeFileSync(file, JSON.stringify({ A_1: { hash: 'aaaaaaaaaaaa' } }));
     utimesSync(file, 1000, 1000);
     expect(loadPoiImageIndex(dir, 'v1')?.A_1?.hash).toBe('aaaaaaaaaaaa');
-    writeFileSync(file, JSON.stringify({ A_1: { file: 'A_1.webp', hash: 'bbbbbbbbbbbb', source: 'auto' } }));
+    writeFileSync(file, JSON.stringify({ A_1: { hash: 'bbbbbbbbbbbb' } }));
     utimesSync(file, 2000, 2000);
     expect(loadPoiImageIndex(dir, 'v1')?.A_1?.hash).toBe('bbbbbbbbbbbb');
   });

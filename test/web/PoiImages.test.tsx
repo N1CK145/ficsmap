@@ -40,8 +40,8 @@ const DS: Dataset = {
   aliases: {},
 };
 const INDEX: PoiImageIndex = {
-  S1: { file: 'S1.webp', hash: 'aaaaaaaaaaaa', source: 'auto' },
-  'cave-001-entrance-2': { file: 'cave-001-entrance-2.webp', hash: 'bbbbbbbbbbbb', source: 'manual' },
+  S1: { small: { file: 'S1.small.webp', w: 960, h: 540 }, large: { file: 'S1.large.webp', w: 1600, h: 900 }, hash: 'aaaaaaaaaaaa', source: 'auto' },
+  'cave-001-entrance-2': { small: { file: 'cave-001-entrance-2.small.webp', w: 960, h: 540 }, large: { file: 'cave-001-entrance-2.large.webp', w: 2560, h: 1440 }, hash: 'bbbbbbbbbbbb', source: 'manual' },
 };
 const GEOJSON = {
   type: 'FeatureCollection',
@@ -88,15 +88,26 @@ describe('item panel picture', () => {
     useUiStore.getState().select('S1');
     wrap(<ItemPanel ctx={ctx} />);
     const img = await screen.findByAltText('In-game picture: Somersloop, Grass Fields 12');
-    expect(img).toHaveAttribute('src', '/data/test/poi-images/S1.webp?v=aaaaaaaaaaaa');
+    expect(img).toHaveAttribute('src', '/data/test/poi-images/S1.small.webp?v=aaaaaaaaaaaa');
     expect(img).toHaveAttribute('loading', 'lazy');
-    expect(img).toHaveAttribute('width', '1280');
-    expect(img).toHaveAttribute('height', '720');
+    expect(img).toHaveAttribute('width', '960');
+    expect(img).toHaveAttribute('height', '540');
+    // The large file is not requested before the picture is opened.
+    expect(document.querySelector('img[src*="large"]')).toBeNull();
     expect(screen.getByText('Screenshot: Satisfactory © Coffee Stain Studios')).toBeInTheDocument();
     // The first section, above "Nearby".
     const picture = screen.getByTestId('item-picture');
     const nearby = screen.getByRole('heading', { name: /Nearby/ });
     expect(picture.compareDocumentPosition(nearby) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('loads no picture while nothing is selected', async () => {
+    const { ctx, wrap, calls } = setup();
+    useUiStore.getState().select(null);
+    wrap(<ItemPanel ctx={ctx} />);
+    await new Promise(r => setTimeout(r, 50));
+    expect(document.querySelectorAll('img')).toHaveLength(0);
+    expect(calls.every(c => !c.path.endsWith('.webp'))).toBe(true);
   });
 
   it('shows nothing for an item without a picture or a dataset without pictures', async () => {
@@ -125,7 +136,11 @@ describe('item panel picture', () => {
     wrap(<ItemPanel ctx={ctx} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Enlarge picture: Somersloop, Grass Fields\u00a012' }));
     const dialog = screen.getByRole('dialog', { name: 'Somersloop, Grass Fields\u00a012' });
-    expect(within(dialog).getByRole('img')).toHaveAttribute('src', '/data/test/poi-images/S1.webp?v=aaaaaaaaaaaa');
+    const large = within(dialog).getByRole('img');
+    expect(large).toHaveAttribute('src', '/data/test/poi-images/S1.large.webp?v=aaaaaaaaaaaa');
+    expect([large.getAttribute('width'), large.getAttribute('height')]).toEqual(['1600', '900']);
+    // While it loads, the small file (already loaded) shows behind it.
+    expect(large.style.backgroundImage).toContain('S1.small.webp');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Report picture' }));
     const form = screen.getByRole('dialog', { name: 'Report picture' });
     const send = within(form).getByRole('button', { name: 'Send report' });
@@ -176,7 +191,7 @@ describe('cave entrance pictures', () => {
     wrap(inMap(<CaveInfo ctx={ctx} />));
     const list = await screen.findByRole('list', { name: 'Pictures of the entrances' });
     const img = within(list).getByAltText('In-game picture: Cave 4, entrance 2');
-    expect(img).toHaveAttribute('src', '/data/test/poi-images/cave-001-entrance-2.webp?v=bbbbbbbbbbbb');
+    expect(img).toHaveAttribute('src', '/data/test/poi-images/cave-001-entrance-2.small.webp?v=bbbbbbbbbbbb');
     expect(list.querySelectorAll('img')).toHaveLength(1);
     expect(within(list).getByText('Entrance 2')).toBeInTheDocument();
     await userEvent.click(within(list).getByRole('button', { name: 'Enlarge picture: Cave 4, entrance 2' }));

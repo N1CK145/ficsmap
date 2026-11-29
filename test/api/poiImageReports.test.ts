@@ -15,7 +15,7 @@ const TOKEN = 'tracker-secret-token';
 function datasetWithPictures(ids: string[]): string {
   const dir = mkdtempSync(join(tmpdir(), 'poi-reports-'));
   mkdirSync(join(dir, 'test', 'poi-images'), { recursive: true });
-  const index: PoiImageIndex = Object.fromEntries(ids.map(id => [id, { file: `${id}.webp`, hash: HASH, source: id.includes('entrance') ? 'manual' : 'auto' }]));
+  const index: PoiImageIndex = Object.fromEntries(ids.map(id => [id, { small: { file: `${id}.small.webp`, w: 960, h: 540 }, large: { file: `${id}.large.webp`, w: 1600, h: 900 }, hash: HASH, source: id.includes('entrance') ? 'manual' : 'auto' }]));
   writeFileSync(join(dir, 'test', 'poi-images', 'index.json'), JSON.stringify(index));
   return dir;
 }
