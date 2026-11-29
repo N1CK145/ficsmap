@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-29
+
 ### Added
 
 - In-game pictures of collectibles and cave entrances: the item panel shows the object's picture first (a click enlarges it), the cave box the pictures of its entrances ("Eingang 2"). From the dataset part `poi-images` (`npm run dataset -- --only poi-images --poi-shots <dir>`): two webp files per POI from the maintainer's screenshots (picked views, hand-taken entrance pictures win): a small one (960×540) that loads only when the POI is selected or its cave box opens, and a large one (up to 1920×1080) that loads only when the picture is opened; `poi-images/index.json` with a content hash in every picture URL. A dataset without the part shows no pictures. Needs the part deployed next to the dataset (1.2.5.0: 1,688 pictures, about 530 MB).
