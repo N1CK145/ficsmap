@@ -5,10 +5,12 @@ import { parseArgs } from 'node:util';
 import { COLLECTIBLE_TYPES, classify, typeById } from '../src/shared/collectibleTypes.js';
 import { assignBiome, loadEditorBiomes, type BiomeShape } from '../src/shared/biomes.js';
 import { cavesToGeojson, type CaveShape, type RawCaves } from '../src/shared/caves.js';
+import { caveEntranceIds } from '../src/shared/poiImages.js';
 import { buildCreatures } from '../src/shared/creatures.js';
 import { cavesWithoutEntrance, entranceCapProblem, sampleCaves } from './cave-geometry.js';
 import { mergeOutlineCaves, outlineEntrancePoints, readGeometryCaves, readOutlineCaves } from './outline-caves.js';
 import { caveModelSummary, writeCaveModels } from './cave-models.js';
+import { hasPoiShots, PoiImageBuildError, poiImageSummary, poiShotInputs, writePoiImages } from './poi-images.js';
 import { readHeightGrid, writeHeightTiles } from './heightmap.js';
 import { AREA_SNAP, biomesFromAreas, landTest, readMapAreas } from './map-areas.js';
 import { readDocsFile } from './game-docs.js';
@@ -330,8 +332,11 @@ export const DATASET_PARTS = {
   machines: 'machines.json (machine and vehicle wiki)',
   icons: 'icons/items/ (pictures of items, machines, vehicles and, with buildings-raw.json, every buildable)',
   buildings: 'buildings.json (footprints, names, categories and pictures of every buildable and vehicle, factory map)',
+  'poi-images': 'poi-images/ (an in-game picture per collectible and cave entrance, from the maintainer\'s screenshots, --poi-shots)',
 } as const;
 export type DatasetPart = keyof typeof DATASET_PARTS;
+/** Parts a full build skips when their input is missing (maintainer data most builds do not have). */
+export const OPTIONAL_PARTS: ReadonlySet<DatasetPart> = new Set(['poi-images']);
 
 /**
  * The parts to build from `--only` values (repeatable and/or comma-separated, e.g. `--only caves,recipes`):
@@ -350,7 +355,7 @@ export function missingParts(parts: ReadonlySet<DatasetPart>, inputs: Record<Dat
   return [...parts].filter(p => !inputs[p].ok).map(p => `${p}: ${inputs[p].what}`);
 }
 
-const USAGE = 'usage: npm run dataset -- --extractor <dir> --out <dir> [--only <part,...>] [--data-src <dir>] [--caves <caves.json>] [--cave-geometry <dir>] [--cave-outlines <file>] [--heightmap <dir>] [--map-areas <dir>] [--biome-raster <dir>] [--default-world <default-world.json>] [--docs <dir>] [--transport <file>] [--icons <dir>] [--buildings-raw <file>] [--snap-m 100] [--build N]'
+const USAGE = 'usage: npm run dataset -- --extractor <dir> --out <dir> [--only <part,...>] [--data-src <dir>] [--caves <caves.json>] [--cave-geometry <dir>] [--cave-outlines <file>] [--heightmap <dir>] [--map-areas <dir>] [--biome-raster <dir>] [--default-world <default-world.json>] [--docs <dir>] [--transport <file>] [--icons <dir>] [--buildings-raw <file>] [--poi-shots <dir>] [--snap-m 100] [--build N]'
   + `\nparts: ${Object.keys(DATASET_PARTS).join(', ')} (default: all)`;
 
 async function main(): Promise<void> {
@@ -393,6 +398,8 @@ async function main(): Promise<void> {
       icons: { type: 'string' },
       // The extractor's buildables (`--buildings-out`); default: <extractor>/buildings-raw.json.
       'buildings-raw': { type: 'string' },
+      // The maintainer's in-game screenshots (choices.jsonl, raw/, manual/; game content, never in the repository).
+      'poi-shots': { type: 'string', default: 'data-local/poi-shots' },
       build: { type: 'string', default: String(DEFAULT_BUILD) },
     },
   });
@@ -417,6 +424,7 @@ async function main(): Promise<void> {
   const rawTransportPath = resolve(v.transport ?? join(ext, 'transport.json'));
   const iconsDir = resolve(v.icons ?? join(ext, 'icons'));
   const buildingsRawPath = resolve(v['buildings-raw'] ?? join(ext, 'buildings-raw.json'));
+  const poiShotsDir = resolve(v['poi-shots']!);
   const mapDir = join(ext, 'map');
   const hasDocs = existsSync(join(docsDir, 'en-US.json'));
   const hasCaves = existsSync(cavesPath) && existsSync(join(geometryDir, 'index.json'));
@@ -442,7 +450,14 @@ async function main(): Promise<void> {
       ok: hasDocs && existsSync(buildingsRawPath),
       what: `${buildingsRawPath} (extractor --buildings-out, or --buildings-raw) and ${join(docsDir, 'en-US.json')}, de.json (--docs)`,
     },
+    'poi-images': {
+      ok: hasPoiShots(poiShotsDir),
+      what: `${poiShotInputs(poiShotsDir).choices} or ${poiShotInputs(poiShotsDir).manualManifest} (the maintainer's screenshots, --poi-shots)`,
+    },
   };
+  // A full build leaves out optional parts whose input is missing (with a note); `--only` asks for them, so there it fails.
+  const leftOut = v.only?.length ? [] : [...OPTIONAL_PARTS].filter(p => !inputs[p].ok);
+  for (const p of leftOut) parts.delete(p);
   const missing = missingParts(parts, inputs);
   if (missing.length) {
     console.error(`Missing input, nothing built:\n  ${missing.join('\n  ')}\nProvide it, or build only some parts with --only (${Object.keys(DATASET_PARTS).join(', ')}).`);
@@ -614,11 +629,27 @@ async function main(): Promise<void> {
     if (existsSync(join(mapDir, 'icons'))) cpSync(join(mapDir, 'icons'), join(out, 'icons'), { recursive: true });
     done('map', 'map.json, tiles' + (existsSync(join(mapDir, 'icons')) ? ', icons' : ''));
   }
+  if (parts.has('poi-images')) {
+    // Only pictures of POIs the dataset has: its collectibles and, when the caves are known, the cave entrances.
+    const cavesFile = join(out, 'caves.geojson');
+    const caves = caveLayer ? cavesToGeojson(caveLayer.caves) : existsSync(cavesFile) ? readJson(cavesFile) : null;
+    const known = caves ? new Set([...ds.items.map(i => i[0]), ...caveEntranceIds(caves)]) : undefined;
+    console.log('Encoding POI pictures ...');
+    try {
+      const result = await writePoiImages(poiShotsDir, out, { ...(known && { known }), log: line => console.log(line) });
+      done('poi-images', poiImageSummary(result) + (known ? '' : '; not checked against the caves (no caves.geojson)'));
+    } catch (e) {
+      if (e instanceof PoiImageBuildError) { console.error(e.message); process.exit(1); }
+      throw e;
+    }
+  }
 
   const skipped = (Object.keys(DATASET_PARTS) as DatasetPart[]).filter(p => !parts.has(p));
   console.log(`Dataset ${ds.version} (build ${ds.build}) in ${out}: ${parts.size === Object.keys(DATASET_PARTS).length ? 'all parts' : `only ${[...parts].join(', ')}`}`);
   for (const line of summary) console.log(line);
-  if (skipped.length) console.log(`  not built (--only): ${skipped.join(', ')}`);
+  for (const p of leftOut) console.log(`  ${p}: not built, input missing: ${inputs[p].what}`);
+  const notAsked = skipped.filter(p => !leftOut.includes(p));
+  if (notAsked.length) console.log(`  not built (--only): ${notAsked.join(', ')}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
