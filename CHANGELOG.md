@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.4.0] - 2026-11-29
+
+### Added
+
+- In-game pictures of collectibles and cave entrances: the item panel shows the object's picture first (a click enlarges it), the cave box the pictures of its entrances ("Eingang 2"). From the dataset part `poi-images` (`npm run dataset -- --only poi-images --poi-shots <dir>`): two webp files per POI from the maintainer's screenshots (picked views, hand-taken entrance pictures win): a small one (960×540) that loads only when the POI is selected or its cave box opens, and a large one (up to 1920×1080) that loads only when the picture is opened; `poi-images/index.json` with a content hash in every picture URL. A dataset without the part shows no pictures. Needs the part deployed next to the dataset (1.2.5.0: 1,688 pictures, about 530 MB).
+- "Bild melden" ("Report picture") on every picture: a member picks what is wrong (wrong object, object not visible, wrong place, something else) and may add a comment. The server stores the report (migration 11, `POST /api/worlds/:id/poi-image-reports`, 10 per hour and user; a repeat of the same report returns the first) and, with `ISSUE_TRACKER_URL` and `ISSUE_TRACKER_TOKEN` (optional `ISSUE_TRACKER_LABELS`), opens an issue on a Forgejo or Gitea repository with the reason, the comment, a link to the object, the picture's hash and the reporter's internal user number (never the display name, the tracker may be public; the form says so). Without a tracker, or when it fails, the report is still stored.
+- Links to a cave: `/w/<world>?cave=<cave id>` shows the map with the cave layer, fits it to the cave and opens its box.
+
 ## [0.3.0] - 2026-11-28
 
 ### Added

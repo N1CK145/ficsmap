@@ -24,4 +24,5 @@ export const queryKeys = {
   recipes: (version: string) => ['recipes', version] as const,
   machines: (version: string) => ['machines', version] as const,
   itemIcons: (version: string) => ['item-icons', version] as const,
+  poiImages: (version: string) => ['poi-images', version] as const,
 };
