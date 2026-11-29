@@ -181,7 +181,8 @@
       "loadFailed": "Das 3D-Modell konnte nicht geladen werden.",
       "missing": "Dieser Datensatz hat kein 3D-Modell dieser Höhle.",
       "entrance": "Eingang"
-    }
+    },
+    "linkNotFound": "Die verlinkte Höhle ist nicht auf dieser Karte."
   },
   "coords": {
     "hint": "Position unter dem Mauszeiger in Metern. Z ist die höchste Oberfläche dort: Gelände, Felsen, Bauten und große Bäume, ohne Büsche und kleine Pflanzen."
@@ -2094,5 +2095,30 @@
       "stepDown": "{name} hat die Admin-Rechte abgegeben",
       "owner": "{name} hat die Welt an {target} übergeben"
     }
+  },
+  "poiImage": {
+    "alt": "Bild aus dem Spiel: {name}",
+    "enlarge": "Bild vergrößern: {name}",
+    "credit": "Screenshot: Satisfactory © Coffee Stain Studios",
+    "report": "Bild melden",
+    "reportTitle": "Bild melden",
+    "reason": "Was stimmt nicht?",
+    "reasons": {
+      "wrong_object": "Falsches Objekt",
+      "not_visible": "Objekt nicht zu sehen",
+      "wrong_place": "Falscher Ort",
+      "other": "Etwas anderes"
+    },
+    "comment": "Kommentar (optional)",
+    "commentCount": "{count, number} / {max, number}",
+    "send": "Meldung senden",
+    "sent": "Danke, das Bild ist gemeldet.",
+    "alreadySent": "Du hast dieses Bild schon gemeldet.",
+    "rateLimited": "Zu viele Meldungen. Bitte versuch es später noch einmal.",
+    "gone": "Das Bild hat sich inzwischen geändert. Lade die Seite neu.",
+    "failed": "Die Meldung konnte nicht gesendet werden.",
+    "entrances": "Bilder der Eingänge",
+    "entrance": "Eingang {n, number}",
+    "entranceName": "Höhle {cave, number}, Eingang {n, number}"
   }
 }

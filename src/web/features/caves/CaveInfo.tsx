@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMap } from 'react-leaflet';
 import type { WorldCtx } from '../../app/feature.js';
+import { shouldIgnoreGlobalKey } from '../../app/keyboard.js';
 import { Button } from '../../components/Button.js';
 import { WINDOW_FRAME, WindowTitleBar } from '../../components/Window.js';
+import { EntrancePictures } from '../poiImages/EntrancePictures.js';
 import { caveContents, caveLabelNumber, caveModelId, useCaveModels, useCaveViewer } from './caveModels.js';
 import { CaveViewerDialog } from './CaveViewerDialog.js';
 import { useCaveLayer, useCaves } from './useCaves.js';
@@ -42,7 +44,8 @@ function CaveBox({ ctx, id, lat, lng }: { ctx: WorldCtx; id: string; lat: number
   useEffect(() => {
     const update = () => setTick(n => n + 1);
     map.on('move zoomend resize', update);
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closePopup(); };
+    // A dialog opened from the box (a picture) takes Esc itself.
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !shouldIgnoreGlobalKey(e)) closePopup(); };
     document.addEventListener('keydown', onKey);
     return () => {
       map.off('move zoomend resize', update);
@@ -56,13 +59,14 @@ function CaveBox({ ctx, id, lat, lng }: { ctx: WorldCtx; id: string; lat: number
   const fitsRight = p.x + BOX_OFFSET + BOX_WIDTH <= size.x - 8;
   const left = Math.max(8, fitsRight ? p.x + BOX_OFFSET : Math.min(p.x - BOX_OFFSET - BOX_WIDTH, size.x - BOX_WIDTH - 8));
   const top = Math.max(8, Math.min(p.y - 20, size.y - 160));
-  const title = t('caves.popup.title', { n: caveLabelNumber(id, shapes) });
+  const caveN = caveLabelNumber(id, shapes);
+  const title = t('caves.popup.title', { n: caveN });
   return (
     <section
       aria-label={title}
       data-testid="cave-box"
-      className={`pointer-events-auto absolute z-[800] ${WINDOW_FRAME}`}
-      style={{ left, top, width: BOX_WIDTH }}
+      className={`pointer-events-auto absolute z-[800] flex flex-col ${WINDOW_FRAME}`}
+      style={{ left, top, width: BOX_WIDTH, maxHeight: size.y - top - 8 }}
     >
       <WindowTitleBar
         title={title}
@@ -70,6 +74,9 @@ function CaveBox({ ctx, id, lat, lng }: { ctx: WorldCtx; id: string; lat: number
         subtitle={contents ? t('caves.popup.contents', { items: contents.items.length, entrances: contents.entrances.length }) : undefined}
         onClose={closePopup}
       />
+      <div className="min-h-0 overflow-y-auto overscroll-contain">
+        {contents && <EntrancePictures cave={id} caveNumber={caveN} entrances={contents.entrances.length} ctx={ctx} />}
+      </div>
       {shapes && models?.has(caveModelId(id, shapes)) && (
         <div className="p-2">
           <Button variant="primary" size="sm" className="w-full" onClick={() => view(id)}>{t('caves.popup.view3d')}</Button>

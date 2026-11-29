@@ -181,7 +181,8 @@
       "loadFailed": "The 3D model could not be loaded.",
       "missing": "This dataset has no 3D model of this cave.",
       "entrance": "Entrance"
-    }
+    },
+    "linkNotFound": "The linked cave is not on this map."
   },
   "coords": {
     "hint": "Position under the mouse in metres. Z is the highest surface there: terrain, rocks, structures and big trees, without bushes and small plants."
@@ -2094,5 +2095,30 @@
       "stepDown": "{name} gave up admin rights",
       "owner": "{name} handed the world to {target}"
     }
+  },
+  "poiImage": {
+    "alt": "In-game picture: {name}",
+    "enlarge": "Enlarge picture: {name}",
+    "credit": "Screenshot: Satisfactory © Coffee Stain Studios",
+    "report": "Report picture",
+    "reportTitle": "Report picture",
+    "reason": "What is wrong with it?",
+    "reasons": {
+      "wrong_object": "Wrong object",
+      "not_visible": "Object not visible",
+      "wrong_place": "Wrong place",
+      "other": "Something else"
+    },
+    "comment": "Comment (optional)",
+    "commentCount": "{count, number} / {max, number}",
+    "send": "Send report",
+    "sent": "Thanks, the picture is reported.",
+    "alreadySent": "You have reported this picture already.",
+    "rateLimited": "Too many reports. Please try again later.",
+    "gone": "This picture has changed in the meantime. Reload the page.",
+    "failed": "The report could not be sent.",
+    "entrances": "Pictures of the entrances",
+    "entrance": "Entrance {n, number}",
+    "entranceName": "Cave {cave, number}, entrance {n, number}"
   }
 }
