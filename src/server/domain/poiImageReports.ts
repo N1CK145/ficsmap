@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { Db } from '../db/db.js';
@@ -23,16 +23,22 @@ let cache: { path: string; mtimeMs: number; index: PoiImageIndex } | undefined;
  */
 export function loadPoiImageIndex(datasetDir: string, version: string): PoiImageIndex | null {
   const path = join(datasetDir, version, POI_IMAGES_DIR, 'index.json');
-  let mtimeMs: number;
+  let fd: number;
   try {
-    mtimeMs = statSync(path).mtimeMs;
+    fd = openSync(path, 'r');
   } catch {
     return null;
   }
-  if (cache?.path !== path || cache.mtimeMs !== mtimeMs) {
-    cache = { path, mtimeMs, index: JSON.parse(readFileSync(path, 'utf8')) as PoiImageIndex };
+  try {
+    // stat and read the same open file, so a deploy between the two cannot mix an old time with a new file
+    const mtimeMs = fstatSync(fd).mtimeMs;
+    if (cache?.path !== path || cache.mtimeMs !== mtimeMs) {
+      cache = { path, mtimeMs, index: JSON.parse(readFileSync(fd, 'utf8')) as PoiImageIndex };
+    }
+    return cache.index;
+  } finally {
+    closeSync(fd);
   }
-  return cache.index;
 }
 
 export interface PoiImageReportRow {
