@@ -32,6 +32,7 @@ export const testConfig: Config = {
   webDir: './dist/web',
   logLevel: 'silent',
   cookieSecure: false,
+  issueTracker: null,
 };
 
 export const fakeDiscord: DiscordClient = {

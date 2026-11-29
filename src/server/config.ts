@@ -1,6 +1,7 @@
 import { readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import type { IssueTrackerConfig } from './issueTracker.js';
 
 export interface Config {
   publicUrl: string;
@@ -25,6 +26,8 @@ export interface Config {
   webDir: string;
   logLevel: string;
   cookieSecure: boolean;
+  /** Forgejo/Gitea repository that gets an issue per POI picture report (ISSUE_TRACKER_URL and _TOKEN); null = off. */
+  issueTracker: IssueTrackerConfig | null;
 }
 
 const schema = z.object({
@@ -44,6 +47,9 @@ const schema = z.object({
   WEB_DIR: z.string().min(1).default('./dist/web'),
   LOG_LEVEL: z.string().min(1).default('info'),
   COOKIE_SECURE: z.string().optional(),
+  ISSUE_TRACKER_URL: z.union([z.literal(''), z.url()]).optional(),
+  ISSUE_TRACKER_TOKEN: z.string().optional(),
+  ISSUE_TRACKER_LABELS: z.string().optional(),
 });
 
 /** Folder names that look like game versions (`1.2.5.0`, `1.2.4.1`): dot-separated numbers. */
@@ -109,6 +115,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     webDir: e.WEB_DIR,
     logLevel: e.LOG_LEVEL,
     cookieSecure: e.COOKIE_SECURE?.toLowerCase() !== 'false',
+    issueTracker: e.ISSUE_TRACKER_URL && e.ISSUE_TRACKER_TOKEN?.trim()
+      ? { url: e.ISSUE_TRACKER_URL.replace(/\/+$/, ''), token: e.ISSUE_TRACKER_TOKEN.trim(), labels: [...idSet(e.ISSUE_TRACKER_LABELS ?? '')] }
+      : null,
   };
 }
 
@@ -122,4 +131,12 @@ export function configWarnings(c: Config): string[] {
     out.push('CLIENT_IP_HEADER is set but TRUST_PROXY is empty: the header is ignored');
   }
   return out;
+}
+
+/** Settings that look like a mistake, from the raw environment (they do not reach the Config). */
+export function envWarnings(env: NodeJS.ProcessEnv): string[] {
+  const url = env.ISSUE_TRACKER_URL?.trim(), token = env.ISSUE_TRACKER_TOKEN?.trim();
+  if (url && !token) return ['ISSUE_TRACKER_URL is set but ISSUE_TRACKER_TOKEN is empty: POI picture reports open no issues'];
+  if (token && !url) return ['ISSUE_TRACKER_TOKEN is set but ISSUE_TRACKER_URL is empty: POI picture reports open no issues'];
+  return [];
 }

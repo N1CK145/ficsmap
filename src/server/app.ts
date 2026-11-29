@@ -24,12 +24,14 @@ import { registerUploadTokenRoutes } from './http/uploadTokens.js';
 import { registerEventRoutes } from './http/events.js';
 import { registerActivityRoutes } from './http/activity.js';
 import { registerInviteRoutes } from './http/invites.js';
+import { registerPoiImageReportRoutes } from './http/poiImageReports.js';
 import { registerSpa } from './http/spa.js';
 import { appVersion } from './version/appVersion.js';
 import { redactUrl } from './redact.js';
 import { registerClientIpHeader } from './clientIp.js';
 import { SseHub } from './sse/hub.js';
 import { createParsePool, type SaveParser } from './parse/pool.js';
+import type { IssueTracker } from './issueTracker.js';
 
 export interface AppDeps {
   config: Config;
@@ -42,6 +44,8 @@ export interface AppDeps {
   hub?: SseHub;
   /** Parses saves uploaded by the save watcher; default a worker pool on the dataset (tests pass a fake). */
   saveParser?: SaveParser;
+  /** Opens an issue per POI picture report; default from `config.issueTracker` (null = none). */
+  issueTracker?: IssueTracker | null;
 }
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -153,6 +157,7 @@ export async function buildApp(input: AppDeps): Promise<FastifyInstance> {
   registerUploadTokenRoutes(app, deps);
   registerEventRoutes(app, deps);
   registerInviteRoutes(app, deps);
+  registerPoiImageReportRoutes(app, deps);
   await registerSpa(app, deps); // last: owns the not-found handler (SPA fallback)
   // One register*(app, deps) call per file in http/.
 

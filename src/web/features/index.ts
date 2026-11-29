@@ -15,6 +15,7 @@ import { liveFeature } from './live/index.js';
 import { mapFeature } from './map/index.js';
 import { marksFeature } from './marks/index.js';
 import { plannerFeature } from './planner/index.js';
+import { poiImagesFeature } from './poiImages/index.js';
 import { progressFeature } from './progress/index.js';
 import { resourceNodesFeature } from './resourceNodes/index.js';
 import { routesFeature } from './routes/index.js';
@@ -26,4 +27,4 @@ import { vehicleCalcFeature } from './vehicleCalc/index.js';
 import { worldsFeature } from './worlds/index.js';
 
 /** Every feature, in one list (spec §4.2). Order here is the order of routes and SSE handlers. */
-export const FEATURES: FeatureModule[] = [worldsFeature, marksFeature, liveFeature, mapFeature, progressFeature, biomesFeature, cavesFeature, coordsFeature, resourceNodesFeature, creaturesFeature, itemPanelFeature, routesFeature, importFeature, conflictsFeature, sharingFeature, listViewFeature, searchFeature, vehicleCalcFeature, plannerFeature, machineWikiFeature, factoryFeature, statsFeature, factoryMapFeature, saveWatcherFeature, activityFeature];
+export const FEATURES: FeatureModule[] = [worldsFeature, marksFeature, liveFeature, mapFeature, progressFeature, biomesFeature, cavesFeature, coordsFeature, resourceNodesFeature, creaturesFeature, itemPanelFeature, routesFeature, importFeature, conflictsFeature, sharingFeature, listViewFeature, searchFeature, vehicleCalcFeature, plannerFeature, machineWikiFeature, factoryFeature, statsFeature, factoryMapFeature, saveWatcherFeature, activityFeature, poiImagesFeature];
