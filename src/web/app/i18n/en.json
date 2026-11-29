@@ -2111,6 +2111,7 @@
     },
     "comment": "Comment (optional)",
     "commentCount": "{count, number} / {max, number}",
+    "publicHint": "The report becomes a public issue, without your name.",
     "send": "Send report",
     "sent": "Thanks, the picture is reported.",
     "alreadySent": "You have reported this picture already.",

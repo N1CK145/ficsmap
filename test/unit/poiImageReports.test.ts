@@ -39,7 +39,7 @@ describe('poiKind and poiLink', () => {
 });
 
 describe('reportIssue', () => {
-  const base = { kind: 'mercer_sphere', entry: { small: { file: 'BP_WAT1_2.small.webp', w: 960, h: 540 }, large: { file: 'BP_WAT1_2.large.webp', w: 1600, h: 900 }, hash: 'abcdef012345', source: 'auto' as const }, link: 'https://ficsmap.test/w/w-1?item=BP_WAT1_2', datasetVersion: '1.2.5.0', reporterName: 'Ada' };
+  const base = { kind: 'mercer_sphere', entry: { small: { file: 'BP_WAT1_2.small.webp', w: 960, h: 540 }, large: { file: 'BP_WAT1_2.large.webp', w: 1600, h: 900 }, hash: 'abcdef012345', source: 'auto' as const }, link: 'https://ficsmap.test/w/w-1?item=BP_WAT1_2', datasetVersion: '1.2.5.0' };
   it('has a German title and body with everything the maintainer needs', () => {
     const { title, body } = reportIssue({ ...base, report: row() });
     expect(title).toBe('POI-Bild gemeldet: mercer_sphere BP_WAT1_2');
@@ -49,13 +49,12 @@ describe('reportIssue', () => {
     expect(body).toContain('| Karte | https://ficsmap.test/w/w-1?item=BP_WAT1_2 |');
     expect(body).toContain('| Bild | `abcdef012345` (automatisch, `BP_WAT1_2.large.webp`) |');
     expect(body).toContain('| Datensatz | `1.2.5.0` |');
-    expect(body).toContain('| Gemeldet von | `Ada` |');
+    expect(body).toContain('| Gemeldet von | Nutzer Nr. 1 in ficsmap |');
   });
-  it('fences the comment so it cannot break out, and defuses names', () => {
-    const { body } = reportIssue({ ...base, reporterName: 'A|b`c', report: row({ reason: 'other', comment: 'see ```code``` @someone' }) });
+  it('fences the comment so it cannot break out', () => {
+    const { body } = reportIssue({ ...base, report: row({ reason: 'other', comment: 'see ```code``` @someone' }) });
     expect(body).toContain('**Grund:** Sonstiges');
     expect(body).toContain('````text\nsee ```code``` @someone\n````');
-    expect(body).toContain("| Gemeldet von | `A b'c` |");
   });
 });
 

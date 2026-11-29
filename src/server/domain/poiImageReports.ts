@@ -94,7 +94,7 @@ const code = (text: string) => `\`${text.replace(/`/g, "'").replace(/[|\r\n]/g, 
 
 /** The issue for a report, in German (the maintainer's language). */
 export function reportIssue(r: {
-  report: PoiImageReportRow; kind: string; entry: PoiImageEntry; link: string; datasetVersion: string; reporterName: string;
+  report: PoiImageReportRow; kind: string; entry: PoiImageEntry; link: string; datasetVersion: string;
 }): { title: string; body: string } {
   const { report } = r;
   return {
@@ -111,7 +111,8 @@ export function reportIssue(r: {
       `| Karte | ${r.link} |`,
       `| Bild | ${code(report.image_hash)} (${r.entry.source === 'manual' ? 'von Hand' : 'automatisch'}, ${code(r.entry.large.file)}) |`,
       `| Datensatz | ${code(r.datasetVersion)} |`,
-      `| Gemeldet von | ${code(r.reporterName)} |`,
+      // The tracker may be public: the reporter only as the internal user number, never the display name.
+      `| Gemeldet von | Nutzer Nr. ${report.reporter_id ?? '–'} in ficsmap |`,
       `| Meldung | Nr. ${report.id} in ficsmap |`,
     ].join('\n'),
   };

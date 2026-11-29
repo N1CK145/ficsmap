@@ -2111,6 +2111,7 @@
     },
     "comment": "Kommentar (optional)",
     "commentCount": "{count, number} / {max, number}",
+    "publicHint": "Die Meldung wird öffentlich als Issue angelegt, ohne deinen Namen.",
     "send": "Meldung senden",
     "sent": "Danke, das Bild ist gemeldet.",
     "alreadySent": "Du hast dieses Bild schon gemeldet.",

@@ -26,12 +26,12 @@ export function registerPoiImageReportRoutes(app: FastifyInstance, deps: AppDeps
     ? deps.issueTracker
     : config.issueTracker && forgejoTracker(config.issueTracker, { warn: m => app.log.warn(m) });
 
-  const openIssue = async (report: PoiImageReportRow, reporterName: string, log: FastifyBaseLogger): Promise<void> => {
+  const openIssue = async (report: PoiImageReportRow, log: FastifyBaseLogger): Promise<void> => {
     if (!tracker || report.issue_number !== null) return;
     const entry = loadPoiImageIndex(config.datasetDir, config.datasetVersion)?.[report.poi_id];
     if (!entry) return;
     const issue = reportIssue({
-      report, entry, reporterName,
+      report, entry,
       kind: poiKind(report.poi_id, dataset.byName.get(report.poi_id)?.type),
       link: poiLink(config.publicUrl, report.world_id, report.poi_id),
       datasetVersion: config.datasetVersion,
@@ -61,14 +61,14 @@ export function registerPoiImageReportRoutes(app: FastifyInstance, deps: AppDeps
     const user = req.user!;
     const existing = findOwnReport(db, user.id, input.poiId, input.hash);
     if (existing) {
-      await openIssue(existing, user.display_name, req.log);
+      await openIssue(existing, req.log);
       return { id: existing.id, duplicate: true };
     }
     const report = createReport(db, {
       worldId: req.world!.id, poiId: input.poiId, hash: input.hash, reason: input.reason,
       comment: input.comment || null, reporterId: user.id,
     }, now());
-    await openIssue(report, user.display_name, req.log);
+    await openIssue(report, req.log);
     return reply.code(201).send({ id: report.id, duplicate: false });
   });
 }

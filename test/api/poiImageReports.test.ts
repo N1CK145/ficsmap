@@ -60,7 +60,8 @@ describe('POST /api/worlds/:id/poi-image-reports', () => {
     expect(issue.body).toContain(`https://ficsmap.test/w/${world.id}?item=${item.name}`);
     expect(issue.body).toContain('**Grund:** Falscher Ort');
     expect(issue.body).toContain('wrong cave');
-    expect(issue.body).toContain('`user-owner-1`');
+    expect(issue.body).toMatch(/\| Gemeldet von \| Nutzer Nr\. \d+ in ficsmap \|/);
+    expect(issue.body).not.toContain('user-owner-1');
     expect(issue.body).toContain('| Datensatz | `test` |');
   });
 

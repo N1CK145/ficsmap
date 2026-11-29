@@ -121,9 +121,10 @@ function ReportForm({ picture, worldId, version, toast, onDone }: {
           onChange={e => setComment(e.target.value)}
           className="chamfer resize-y border border-edge bg-bg px-3 py-2 text-fg transition-colors placeholder:text-muted hover:border-muted focus-ring max-[899px]:text-base"
         />
-        <p id={ids.count} className="text-right text-xs text-muted tabular-nums">
-          {t('poiImage.commentCount', { count: comment.length, max: POI_IMAGE_COMMENT_MAX })}
-        </p>
+        <div id={ids.count} className="flex justify-between gap-2 text-xs text-muted">
+          <span>{t('poiImage.publicHint')}</span>
+          <span className="tabular-nums">{t('poiImage.commentCount', { count: comment.length, max: POI_IMAGE_COMMENT_MAX })}</span>
+        </div>
       </div>
       {error && <p role="alert" className="text-sm text-conflict">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
