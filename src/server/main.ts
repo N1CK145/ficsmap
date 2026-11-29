@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { configWarnings, loadConfig } from './config.js';
+import { configWarnings, envWarnings, loadConfig } from './config.js';
 import { openDb } from './db/db.js';
 import { MIGRATIONS } from './db/migrations.js';
 import { buildApp } from './app.js';
@@ -57,7 +57,8 @@ if (startDecision(stored, current) === 'downgrade') {
   // Shared with the housekeeping, which tells open timelines about thinned snapshots.
   const hub = new SseHub();
   const app = await buildApp({ config, db, dataset, discord, hub });
-  for (const warning of configWarnings(config)) app.log.warn(warning);
+  for (const warning of [...configWarnings(config), ...envWarnings(process.env)]) app.log.warn(warning);
+  if (config.issueTracker) app.log.info('POI picture reports open issues on the configured tracker');
   await app.listen({ host: '0.0.0.0', port: config.port });
 
   const stopHousekeeping = startHousekeeping(db, config, hub);

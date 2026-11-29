@@ -1,7 +1,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { configWarnings, loadConfig } from '../../src/server/config.js';
+import { configWarnings, envWarnings, loadConfig } from '../../src/server/config.js';
 
 const base = {
   PUBLIC_URL: 'https://ficsmap.test',
@@ -40,6 +40,17 @@ describe('loadConfig', () => {
     expect(c.clientIpHeader).toBe('cf-connecting-ip');
     expect(configWarnings(c)).toEqual([expect.stringContaining('CLIENT_IP_HEADER')]);
     expect(configWarnings({ ...c, trustProxy: '10.0.0.1' })).toEqual([]);
+  });
+  it('ISSUE_TRACKER_*: on only with URL and token, labels as a list, warned about when half set', () => {
+    expect(loadConfig(base).issueTracker).toBeNull();
+    expect(loadConfig({ ...base, ISSUE_TRACKER_URL: 'https://git.test/api/v1/repos/o/r' }).issueTracker).toBeNull();
+    expect(loadConfig({ ...base, ISSUE_TRACKER_URL: '', ISSUE_TRACKER_TOKEN: '' }).issueTracker).toBeNull();
+    expect(loadConfig({ ...base, ISSUE_TRACKER_URL: 'https://git.test/api/v1/repos/o/r/', ISSUE_TRACKER_TOKEN: ' t ', ISSUE_TRACKER_LABELS: 'POI-Bild, 4' }).issueTracker)
+      .toEqual({ url: 'https://git.test/api/v1/repos/o/r', token: 't', labels: ['POI-Bild', '4'] });
+    expect(() => loadConfig({ ...base, ISSUE_TRACKER_URL: 'not a url', ISSUE_TRACKER_TOKEN: 't' })).toThrow();
+    expect(envWarnings({ ISSUE_TRACKER_URL: 'https://git.test' })).toEqual([expect.stringContaining('ISSUE_TRACKER_TOKEN is empty')]);
+    expect(envWarnings({ ISSUE_TRACKER_TOKEN: 't' })).toEqual([expect.stringContaining('ISSUE_TRACKER_URL is empty')]);
+    expect(envWarnings({ ISSUE_TRACKER_URL: 'https://git.test', ISSUE_TRACKER_TOKEN: 't' })).toEqual([]);
   });
   it('COOKIE_SECURE=false disables secure cookies', () => {
     expect(loadConfig({ ...base, COOKIE_SECURE: 'false' }).cookieSecure).toBe(false);

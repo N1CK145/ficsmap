@@ -135,6 +135,24 @@ CREATE TABLE activity(id INTEGER PRIMARY KEY AUTOINCREMENT,
       at INT NOT NULL);
 CREATE INDEX activity_world ON activity(world_id, id);
 `,
+  // 11: reports of POI pictures (src/server/domain/poiImageReports.ts): a member says a dataset picture
+  // (src/shared/poiImages.ts) shows the wrong thing. Append-only; `image_hash` is the picture the member saw.
+  // `issue_number`/`issue_url` are the issue opened on the configured tracker (ISSUE_TRACKER_URL), null without one or
+  // when it failed.
+  `
+CREATE TABLE poi_image_reports(id INTEGER PRIMARY KEY AUTOINCREMENT,
+      world_id TEXT NOT NULL REFERENCES worlds ON DELETE CASCADE,
+      poi_id TEXT NOT NULL,
+      image_hash TEXT NOT NULL,
+      reason TEXT NOT NULL CHECK(reason IN ('wrong_object','not_visible','wrong_place','other')),
+      comment TEXT,
+      reporter_id INT REFERENCES users ON DELETE SET NULL,
+      created_at INT NOT NULL,
+      issue_number INT,
+      issue_url TEXT);
+CREATE INDEX poi_image_reports_reporter ON poi_image_reports(reporter_id, poi_id, image_hash);
+CREATE INDEX poi_image_reports_poi ON poi_image_reports(poi_id, image_hash);
+`,
 ];
 
 export function migrate(db: Db): void {
