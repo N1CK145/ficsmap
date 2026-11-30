@@ -48,7 +48,7 @@ function setupDirs(over: Partial<WatchConfig>, serverUrl: string) {
   mkdirSync(saves);
   const script = join(dir, 'ficsmap-watch.sh');
   writeFileSync(script, renderBash({
-    serverUrl, worldId: W, token: TOKEN, saveDir: saves, sessionFilter: 'Letz Fetz', pollSeconds: 30, intervalMinutes: 1, mode: 'newest', ...over,
+    serverUrl, worldId: W, token: TOKEN, saveDir: saves, sessionFilters: ['Letz Fetz'], pollSeconds: 30, intervalMinutes: 1, mode: 'newest', ...over,
   }));
   chmodSync(script, 0o755);
   const stateFile = join(state, `uploaded-${W}.txt`);
@@ -154,6 +154,35 @@ describe.skipIf(!hasTools())('bash save watcher: upload interval', () => {
     expect(r.out).not.toContain('waits for the upload interval');
     expect(server.uploads.map(u => u.name)).toEqual(['Letz Fetz_a.sav', 'Letz Fetz_b.sav', 'Letz Fetz_c.sav']);
     expect(t.lastUploads()).toHaveLength(1);
+  }, 30_000);
+
+  it('a list of sessions: saves of every listed session go, others are left alone', async () => {
+    server = await fakeServer();
+    t = setupDirs({ mode: 'all', intervalMinutes: 0, sessionFilters: ['Letz Fetz', "O'Brien world"] }, server.url);
+    t.save('a', 100);
+    await t.once();
+    for (const [name, age] of [["O'Brien world_b.sav", 90], ['Other_c.sav', 80], ['Letz Fetzer_d.sav', 70]] as const) {
+      const f = join(t.dir, 'saves', name);
+      writeFileSync(f, `save ${name}`);
+      utimesSync(f, Date.now() / 1000 - age, Date.now() / 1000 - age);
+    }
+    const r = await t.once();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`Letz Fetz, O'Brien world, all`);
+    expect(server.uploads.map(u => u.name)).toEqual(['Letz Fetz_a.sav', "O'Brien world_b.sav"]);
+  }, 30_000);
+
+  it('no session: every save goes', async () => {
+    server = await fakeServer();
+    t = setupDirs({ mode: 'all', intervalMinutes: 0, sessionFilters: [] }, server.url);
+    t.save('a', 100);
+    await t.once();
+    const f = join(t.dir, 'saves', 'Other_b.sav');
+    writeFileSync(f, 'save b');
+    utimesSync(f, Date.now() / 1000 - 90, Date.now() / 1000 - 90);
+    const r = await t.once();
+    expect(r.out).toContain('any session');
+    expect(server.uploads.map(u => u.name)).toEqual(['Letz Fetz_a.sav', 'Other_b.sav']);
   }, 30_000);
 
   it('a failed upload does not count either (no last-upload line)', async () => {

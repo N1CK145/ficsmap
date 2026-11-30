@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Save watcher: the session filter takes a list. In the form, separate several session names with commas; the scripts hold them as a list (`SESSION_FILTER=('Letz Fetz' 'Second world')` in bash, `$SessionFilter = @('Letz Fetz', 'Second world')` in PowerShell) and upload the saves of every listed session. Empty still means every save.
+
 ## [0.4.0] - 2026-11-29
 
 ### Added
