@@ -22,8 +22,9 @@ SERVER_URL=@@SERVER_URL@@
 WORLD_ID=@@WORLD_ID@@
 UPLOAD_TOKEN=@@TOKEN@@
 SAVE_DIR=@@SAVE_DIR@@
-# Only saves whose file name starts with "<SESSION_FILTER>_" (empty: every save; the server still checks the session).
-SESSION_FILTER=@@SESSION@@
+# Only saves whose file name starts with "<session>_" for one of these sessions, e.g. ('Letz Fetz' 'Second world')
+# (empty (): every save; the server still checks the session).
+SESSION_FILTER=(@@SESSION@@)
 POLL_SECONDS=@@POLL_SECONDS@@
 # At most one upload per this many minutes (0: no limit). A save that comes in sooner waits; when the time is up, the
 # newest waiting save is uploaded and the ones in between are skipped. Duplicates and failed uploads do not count.
@@ -72,6 +73,13 @@ if ! [[ $UPLOAD_INTERVAL_MINUTES =~ ^[0-9]{1,4}$ ]] || ((10#$UPLOAD_INTERVAL_MIN
   die "UPLOAD_INTERVAL_MINUTES must be a whole number from 0 to 1440"
 fi
 UPLOAD_INTERVAL_MINUTES=$((10#$UPLOAD_INTERVAL_MINUTES))
+# The session names without empty entries (bash 4.3 treats "${a[@]}" of an empty array as unset under set -u).
+SESSIONS=()
+if ((${#SESSION_FILTER[@]})); then
+  for s in "${SESSION_FILTER[@]}"; do
+    if [[ -n $s ]]; then SESSIONS+=("$s"); fi
+  done
+fi
 INTERVAL_SECONDS=$((UPLOAD_INTERVAL_MINUTES * 60))
 [[ $UPLOAD_MODE == newest || $UPLOAD_MODE == all ]] || die "UPLOAD_MODE must be newest or all"
 for tool in curl sha256sum stat find sort od; do
@@ -114,6 +122,16 @@ urlencode() { printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n' | sed 's/../%&/g';
 
 now() { date +%s; }
 
+# True when a save's file name belongs to one of SESSIONS (or SESSIONS is empty).
+session_matches() {
+  local s
+  ((${#SESSIONS[@]})) || return 0
+  for s in "${SESSIONS[@]}"; do
+    if [[ $1 == "$s"_* ]]; then return 0; fi
+  done
+  return 1
+}
+
 # The saves to look at, oldest first, one path per line.
 list_saves() {
   local f base
@@ -122,7 +140,7 @@ list_saves() {
       base=${f##*/}
       # A dedicated server keeps its settings in ServerSettings.<port>.sav next to the saves.
       if [[ $base == ServerSettings.* ]]; then continue; fi
-      if [[ -n $SESSION_FILTER && $base != "$SESSION_FILTER"_* ]]; then continue; fi
+      if ! session_matches "$base"; then continue; fi
       printf '%s\t%s\n' "$(stat -c %Y "$f" 2>/dev/null || echo 0)" "$f"
     done | sort -n -k1,1 | cut -f2-
 }
@@ -288,8 +306,10 @@ process() {
 HAVE_INOTIFY=0
 command -v inotifywait >/dev/null 2>&1 && HAVE_INOTIFY=1
 if ((HAVE_INOTIFY)); then how="inotify, checking every ${POLL_SECONDS}s as well"; else how="checking every ${POLL_SECONDS}s"; fi
+sessions="any session"
+if ((${#SESSIONS[@]})); then printf -v sessions '%s, ' "${SESSIONS[@]}"; sessions=${sessions%, }; fi
 if ((INTERVAL_SECONDS)); then limit="at most one upload per $UPLOAD_INTERVAL_MINUTES min"; else limit="no upload interval"; fi
-log "ficsmap save watcher: $SAVE_DIR -> $SERVER_URL (world $WORLD_ID, ${SESSION_FILTER:-any session}, $UPLOAD_MODE, $limit, $how)"
+log "ficsmap save watcher: $SAVE_DIR -> $SERVER_URL (world $WORLD_ID, $sessions, $UPLOAD_MODE, $limit, $how)"
 read_last_upload
 
 process

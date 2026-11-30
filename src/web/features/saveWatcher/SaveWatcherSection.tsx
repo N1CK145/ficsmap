@@ -17,7 +17,7 @@ import { SegmentedControl } from '../../components/SegmentedControl.js';
 import { SettingsBlock } from '../sharing/SettingsPage.js';
 import { createUploadToken, revokeUploadToken, useUploadTokens } from './api.js';
 import {
-  configProblems, INTERVAL_DEFAULT, INTERVAL_MAX, INTERVAL_MIN, POLL_DEFAULT, POLL_MAX, POLL_MIN, runSteps, watcherDownload, WATCH_PLATFORMS,
+  configProblems, INTERVAL_DEFAULT, INTERVAL_MAX, INTERVAL_MIN, parseSessionNames, POLL_DEFAULT, POLL_MAX, POLL_MIN, runSteps, watcherDownload, WATCH_PLATFORMS,
   type UploadMode, type WatchConfig, type WatchPlatform,
 } from './generate.js';
 import { PRESETS_FOR, SAVE_PRESETS, type SavePreset } from './paths.js';
@@ -218,7 +218,7 @@ function GeneratorPart({ ctx, secret }: { ctx: WorldCtx; secret: string | undefi
     worldId,
     token: typedToken.trim(),
     saveDir,
-    sessionFilter: session.trim(),
+    sessionFilters: parseSessionNames(session),
     pollSeconds: Number(poll),
     intervalMinutes: interval.trim() === '' ? Number.NaN : Number(interval),
     mode,

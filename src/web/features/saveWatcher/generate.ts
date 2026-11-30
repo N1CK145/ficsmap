@@ -23,8 +23,8 @@ export interface WatchConfig {
   token: string;
   /** The save folder on the computer or server that runs the script (for Docker: on the Docker host). */
   saveDir: string;
-  /** Only saves whose file name starts with `<sessionFilter>_`; empty: every save. */
-  sessionFilter: string;
+  /** Only saves whose file name starts with `<session>_` for one of these sessions; empty: every save. */
+  sessionFilters: readonly string[];
   pollSeconds: number;
   /**
    * At most one accepted upload per this many minutes (0: no limit). A save that comes in sooner waits; when the time
@@ -51,6 +51,13 @@ const CONTAINER_STATE = '/state';
 const ORIGIN_RE = /^https?:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?$|^https?:\/\/\[[0-9A-Fa-f:.]+\](:[0-9]{1,5})?$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
+/** At most this many session names in one script. */
+export const SESSIONS_MAX = 50;
+
+/** The session names typed into the form: separated by commas, trimmed, without empty entries and repeats. */
+export function parseSessionNames(text: string): string[] {
+  return [...new Set(text.split(',').map(s => s.trim()).filter(s => s !== ''))];
+}
 
 export type ConfigProblem = 'serverUrl' | 'worldId' | 'token' | 'saveDir' | 'sessionFilter' | 'pollSeconds' | 'intervalMinutes';
 
@@ -61,7 +68,7 @@ export function configProblems(c: WatchConfig): ConfigProblem[] {
   if (!UUID_RE.test(c.worldId)) out.push('worldId');
   if (!isUploadToken(c.token)) out.push('token');
   if (c.saveDir.trim() === '' || CONTROL_RE.test(c.saveDir) || c.saveDir.length > 1024) out.push('saveDir');
-  if (CONTROL_RE.test(c.sessionFilter) || c.sessionFilter.length > 255) out.push('sessionFilter');
+  if (c.sessionFilters.length > SESSIONS_MAX || c.sessionFilters.some(s => s === '' || CONTROL_RE.test(s) || s.length > 255)) out.push('sessionFilter');
   if (!Number.isInteger(c.pollSeconds) || c.pollSeconds < POLL_MIN || c.pollSeconds > POLL_MAX) out.push('pollSeconds');
   if (!Number.isInteger(c.intervalMinutes) || c.intervalMinutes < INTERVAL_MIN || c.intervalMinutes > INTERVAL_MAX) out.push('intervalMinutes');
   return out;
@@ -111,7 +118,7 @@ export function renderBash(c: WatchConfig, opts: { docker?: boolean; now?: Date 
     WORLD_ID: shQuote(c.worldId),
     TOKEN: shQuote(c.token),
     SAVE_DIR: shQuote(docker ? CONTAINER_SAVES : c.saveDir.trim()),
-    SESSION: shQuote(c.sessionFilter),
+    SESSION: c.sessionFilters.map(shQuote).join(' '),
     POLL_SECONDS: String(c.pollSeconds),
     INTERVAL_MINUTES: String(c.intervalMinutes),
     MODE: shQuote(c.mode),
@@ -128,7 +135,7 @@ export function renderPowerShell(c: WatchConfig, opts: { now?: Date } = {}): str
     WORLD_ID: psQuote(c.worldId),
     TOKEN: psQuote(c.token),
     SAVE_DIR: psQuote(c.saveDir.trim()),
-    SESSION: psQuote(c.sessionFilter),
+    SESSION: c.sessionFilters.map(psQuote).join(', '),
     POLL_SECONDS: String(c.pollSeconds),
     INTERVAL_MINUTES: String(c.intervalMinutes),
     MODE: psQuote(c.mode),
