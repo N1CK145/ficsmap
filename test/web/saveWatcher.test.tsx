@@ -8,7 +8,7 @@ import type { WorldCtx } from '../../src/web/app/feature.js';
 import { initI18n } from '../../src/web/app/i18n/index.js';
 import { ToastProvider, useToast } from '../../src/web/components/Toast.js';
 import {
-  configProblems, fill, psQuote, renderBash, renderCompose, renderPowerShell, runSteps, shQuote, watcherDownload, yamlQuote,
+  configProblems, fill, parseSessionNames, psQuote, renderBash, renderCompose, renderPowerShell, runSteps, shQuote, watcherDownload, yamlQuote,
   type WatchConfig,
 } from '../../src/web/features/saveWatcher/generate.js';
 import { SAVE_PRESETS } from '../../src/web/features/saveWatcher/paths.js';
@@ -21,16 +21,16 @@ const TOKEN = `fsm_7_${'a'.repeat(21)}-_${'B'.repeat(20)}`;
 const EVIL = `it's "$(rm -rf ~)" \`x\` $HOME ‘q’ ; echo pwned # @@TOKEN@@`;
 
 const cfg = (over: Partial<WatchConfig> = {}): WatchConfig => ({
-  serverUrl: 'https://ficsmap.example', worldId: W, token: TOKEN, saveDir: '/srv/saves', sessionFilter: 'Letz Fetz',
+  serverUrl: 'https://ficsmap.example', worldId: W, token: TOKEN, saveDir: '/srv/saves', sessionFilters: ['Letz Fetz'],
   pollSeconds: 30, intervalMinutes: 30, mode: 'newest', ...over,
 });
 
 /** What bash makes of the settings block of a rendered script (only the assignments run). */
-function bashValues(script: string): Record<string, string> {
+function bashValues(script: string): Record<string, string | string[]> {
   const settings = script.slice(script.indexOf('# --- Settings'), script.indexOf('# --- End of settings'));
-  const out = execFileSync('bash', ['-c', `${settings}\nprintf '%s\\0' "$SERVER_URL" "$WORLD_ID" "$UPLOAD_TOKEN" "$SAVE_DIR" "$SESSION_FILTER" "$POLL_SECONDS" "$UPLOAD_INTERVAL_MINUTES" "$UPLOAD_MODE" "$STATE_DIR"`], { encoding: 'utf8' });
-  const [server, world, token, saveDir, session, poll, interval, mode, state] = out.split('\0');
-  return { server: server!, world: world!, token: token!, saveDir: saveDir!, session: session!, poll: poll!, interval: interval!, mode: mode!, state: state! };
+  const out = execFileSync('bash', ['-c', `${settings}\nprintf '%s\\0' "$SERVER_URL" "$WORLD_ID" "$UPLOAD_TOKEN" "$SAVE_DIR" "$POLL_SECONDS" "$UPLOAD_INTERVAL_MINUTES" "$UPLOAD_MODE" "$STATE_DIR" "\${SESSION_FILTER[@]}"`], { encoding: 'utf8' });
+  const [server, world, token, saveDir, poll, interval, mode, state, ...sessions] = out.split('\0').slice(0, -1);
+  return { server: server!, world: world!, token: token!, saveDir: saveDir!, sessions, poll: poll!, interval: interval!, mode: mode!, state: state! };
 }
 
 /** The entries of a stored zip: name → text. */
@@ -63,15 +63,16 @@ describe('save watcher script generator', () => {
   });
 
   it('bash reads every value back exactly, however hostile', () => {
-    const v = bashValues(renderBash(cfg({ saveDir: EVIL, sessionFilter: EVIL })));
-    expect(v).toEqual({ server: 'https://ficsmap.example', world: W, token: TOKEN, saveDir: EVIL, session: EVIL, poll: '30', interval: '30', mode: 'newest', state: '' });
+    const v = bashValues(renderBash(cfg({ saveDir: EVIL, sessionFilters: [EVIL, 'Letz Fetz'] })));
+    expect(v).toEqual({ server: 'https://ficsmap.example', world: W, token: TOKEN, saveDir: EVIL, sessions: [EVIL, 'Letz Fetz'], poll: '30', interval: '30', mode: 'newest', state: '' });
+    expect(bashValues(renderBash(cfg({ sessionFilters: [] })))).toMatchObject({ sessions: [] });
     expect(bashValues(renderBash(cfg(), { docker: true }))).toMatchObject({ saveDir: '/saves', state: '/state' });
     expect(bashValues(renderBash(cfg({ intervalMinutes: 0 })))).toMatchObject({ interval: '0' });
     expect(bashValues(renderBash(cfg({ intervalMinutes: 1440 })))).toMatchObject({ interval: '1440' });
   });
 
   it('renders bash scripts that parse (bash -n), for bash and for Docker', () => {
-    for (const script of [renderBash(cfg({ saveDir: EVIL, sessionFilter: EVIL })), renderBash(cfg({ intervalMinutes: 0 }), { docker: true })]) {
+    for (const script of [renderBash(cfg({ saveDir: EVIL, sessionFilters: [EVIL, 'b'] })), renderBash(cfg({ intervalMinutes: 0, sessionFilters: [] }), { docker: true })]) {
       expect(() => execFileSync('bash', ['-n'], { input: script, encoding: 'utf8' })).not.toThrow();
     }
   });
@@ -84,9 +85,10 @@ describe('save watcher script generator', () => {
   });
 
   it('the PowerShell script holds the values as verbatim strings, with Windows line ends', () => {
-    const ps = renderPowerShell(cfg({ saveDir: SAVE_PRESETS.windows, sessionFilter: "O'Brien" }));
+    const ps = renderPowerShell(cfg({ saveDir: SAVE_PRESETS.windows, sessionFilters: ["O'Brien", 'Letz Fetz'] }));
     expect(ps).toContain(`$SaveDir = '%LOCALAPPDATA%\\FactoryGame\\Saved\\SaveGames'`);
-    expect(ps).toContain(`$SessionFilter = 'O''Brien'`);
+    expect(ps).toContain(`$SessionFilter = @('O''Brien', 'Letz Fetz')`);
+    expect(renderPowerShell(cfg({ sessionFilters: [] }))).toContain('$SessionFilter = @()\r\n');
     expect(ps).toContain(`$UploadToken = '${TOKEN}'`);
     expect(ps).toContain('$UploadIntervalMinutes = 30\r\n');
     expect(renderPowerShell(cfg({ intervalMinutes: 0 }))).toContain('$UploadIntervalMinutes = 0\r\n');
@@ -94,10 +96,17 @@ describe('save watcher script generator', () => {
     expect(ps).not.toMatch(/Invoke-Expression|iex /i);
   });
 
+  it('reads session names separated by commas', () => {
+    expect(parseSessionNames('')).toEqual([]);
+    expect(parseSessionNames(' Letz Fetz ,, Zweite Welt,Letz Fetz, ')).toEqual(['Letz Fetz', 'Zweite Welt']);
+  });
+
   it('refuses settings it cannot render safely', () => {
     expect(configProblems(cfg())).toEqual([]);
-    expect(configProblems(cfg({ token: 'nope', saveDir: 'a\nb', sessionFilter: 'x\u0000', pollSeconds: 2, serverUrl: 'https://x.test/#>', intervalMinutes: -1 })))
+    expect(configProblems(cfg({ token: 'nope', saveDir: 'a\nb', sessionFilters: ['ok', 'x\u0000'], pollSeconds: 2, serverUrl: 'https://x.test/#>', intervalMinutes: -1 })))
       .toEqual(['serverUrl', 'token', 'saveDir', 'sessionFilter', 'pollSeconds', 'intervalMinutes']);
+    expect(configProblems(cfg({ sessionFilters: [''] }))).toEqual(['sessionFilter']);
+    expect(configProblems(cfg({ sessionFilters: Array.from({ length: 51 }, (_, i) => `s${i}`) }))).toEqual(['sessionFilter']);
     for (const bad of [1441, 1.5, Number.NaN]) expect(configProblems(cfg({ intervalMinutes: bad }))).toEqual(['intervalMinutes']);
     for (const ok of [0, 1, 1440]) expect(configProblems(cfg({ intervalMinutes: ok }))).toEqual([]);
     expect(() => renderBash(cfg({ saveDir: '' }))).toThrow(/saveDir/);
@@ -196,7 +205,7 @@ describe('SaveWatcherSection', () => {
     expect(within(row).getByText('any session')).toBeInTheDocument();
 
     // The session of the world's last import is the default filter.
-    expect(screen.getByRole('textbox', { name: 'Session name' })).toHaveValue('Letz Fetz');
+    expect(screen.getByRole('textbox', { name: 'Session names' })).toHaveValue('Letz Fetz');
     // The upload interval: 30 minutes by default, 0 to 1440.
     const interval = screen.getByLabelText('At most one upload every');
     expect(interval).toHaveValue(30);
@@ -211,7 +220,7 @@ describe('SaveWatcherSection', () => {
     const text = await blobs[0]!.text();
     expect(text).toContain(`$UploadToken = '${TOKEN}'`);
     expect(text).toContain(`$ServerUrl = '${window.location.origin}'`);
-    expect(text).toContain(`$SessionFilter = 'Letz Fetz'`);
+    expect(text).toContain(`$SessionFilter = @('Letz Fetz')`);
     expect(text).toContain('$UploadIntervalMinutes = 45');
   });
 

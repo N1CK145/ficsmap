@@ -24,8 +24,9 @@ $ServerUrl = @@SERVER_URL@@
 $WorldId = @@WORLD_ID@@
 $UploadToken = @@TOKEN@@
 $SaveDir = @@SAVE_DIR@@
-# Only saves whose file name starts with "<SessionFilter>_" (empty: every save; the server still checks the session).
-$SessionFilter = @@SESSION@@
+# Only saves whose file name starts with "<session>_" for one of these sessions, e.g. @('Letz Fetz', 'Second world')
+# (empty @(): every save; the server still checks the session).
+$SessionFilter = @(@@SESSION@@)
 $PollSeconds = @@POLL_SECONDS@@
 # At most one upload per this many minutes (0: no limit). A save that comes in sooner waits; when the time is up, the
 # newest waiting save is uploaded and the ones in between are skipped. Duplicates and failed uploads do not count.
@@ -67,6 +68,7 @@ if ($PollSeconds -lt 5) { Stop-WithError 'PollSeconds must be at least 5' }
 if ($UploadIntervalMinutes -lt 0 -or $UploadIntervalMinutes -gt 1440) { Stop-WithError 'UploadIntervalMinutes must be from 0 to 1440' }
 if ($UploadMode -ne 'newest' -and $UploadMode -ne 'all') { Stop-WithError 'UploadMode must be newest or all' }
 $IntervalSeconds = [long]$UploadIntervalMinutes * 60
+$Sessions = @($SessionFilter | Where-Object { $_ } | ForEach-Object { [string]$_ })
 
 if ($PSVersionTable.PSVersion.Major -lt 6) {
     # Windows PowerShell 5.1 may still default to TLS 1.0.
@@ -107,12 +109,20 @@ function Write-Log([string]$Message) {
     try { [IO.File]::AppendAllText($LogFile, $line + [Environment]::NewLine, $Utf8) } catch { }
 }
 
+# True when a save's file name belongs to one of the sessions (or no session is set).
+function Test-Session([string]$Name) {
+    if ($Sessions.Count -eq 0) { return $true }
+    foreach ($s in $Sessions) {
+        if ($Name.StartsWith($s + '_', [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+
 function Get-Saves {
     if (-not (Test-Path -LiteralPath $SaveDir -PathType Container)) { return @() }
-    $prefix = $SessionFilter + '_'
     # A dedicated server keeps its settings in ServerSettings.<port>.sav next to the saves.
     $all = @(Get-ChildItem -LiteralPath $SaveDir -Filter '*.sav' -File -Recurse -Depth 1 -ErrorAction SilentlyContinue)
-    $all = @($all | Where-Object { $_.Extension -eq '.sav' -and -not $_.Name.StartsWith('ServerSettings.') -and (-not $SessionFilter -or $_.Name.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) })
+    $all = @($all | Where-Object { $_.Extension -eq '.sav' -and -not $_.Name.StartsWith('ServerSettings.') -and (Test-Session $_.Name) })
     return @($all | Sort-Object LastWriteTimeUtc)
 }
 
@@ -292,7 +302,7 @@ function Invoke-Scan {
     Invoke-Upload $newest.File $newest.Hash
 }
 
-$filterText = if ($SessionFilter) { $SessionFilter } else { 'any session' }
+$filterText = if ($Sessions.Count) { $Sessions -join ', ' } else { 'any session' }
 $limitText = if ($IntervalSeconds -gt 0) { "at most one upload per $UploadIntervalMinutes min" } else { 'no upload interval' }
 Write-Log "ficsmap save watcher: $SaveDir -> $ServerUrl (world $WorldId, $filterText, $UploadMode, $limitText, watching and checking every ${PollSeconds}s)"
 
