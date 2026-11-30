@@ -52,10 +52,10 @@ ficsmap is a self-hosted web app. You run your own instance. The author runs an 
 
 ## Automatic upload
 
-The owner or an admin of a world can let a script upload new saves automatically:
+Owners and admins of a world can let a script upload new saves automatically. One key and one script cover all worlds you own or administer: the server puts each save into your world of its session.
 
-1. World settings → **Automatic upload** → create an **upload key** (a name such as "Gaming PC"; "accept saves of any session" only if the world's saves come from more than one session). The key is shown once.
-2. Pick the platform, check the save folder (presets for Windows, Steam on Linux (Proton, Flatpak), the Steam Deck and dedicated servers), the session name, how often to check, the upload interval and whether to upload only the newest or every new save, then **Download**.
+1. Profile → **Automatic upload** → create an **API key** (a name such as "Gaming PC"). The key is shown once.
+2. Pick the platform, check the save folder (presets for Windows, Steam on Linux (Proton, Flatpak), the Steam Deck and dedicated servers), optionally limit it to some session names, set how often to check, the upload interval and whether to upload only the newest or every new save, then **Download**.
 3. Run it as shown under the button:
    - **Windows:** `powershell -ExecutionPolicy Bypass -File ficsmap-watch.ps1`; the page also shows how to start it at every sign-in with the Task Scheduler. Log: `%LOCALAPPDATA%\ficsmap`.
    - **Linux:** `chmod +x ficsmap-watch.sh && ./ficsmap-watch.sh` (needs bash, curl and sha256sum; with `inotify-tools` it notices new saves at once). `--once` uploads once and exits, for cron.
@@ -63,7 +63,7 @@ The owner or an admin of a world can let a script upload new saves automatically
      `bash -c 'env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin "$HOME/ficsmap/ficsmap-watch.sh" >>"$HOME/ficsmap/watch.log" 2>&1 & w=$!; "$@"; s=$?; sleep 60; kill $w; exit $s' _ %command%`
    - **Docker:** unzip `ficsmap-watch.zip`, then `docker compose up -d --build` in the folder. The image is built locally from the included Dockerfile; the save folder is mounted read-only.
 
-A save newer than the world's last import is imported (checks, resource nodes) and added to the factory timeline; an older one is only added to the timeline; one the world already has is skipped. Saves of another session are refused unless the key accepts any session. On the first start the script uploads only the newest save that is already there; older ones can be added with "Add older saves".
+A save newer than the world's last import is imported (checks, resource nodes) and added to the factory timeline; an older one is only added to the timeline; one the world already has is skipped. A save goes to the world you own or administer whose session it belongs to (the session of the world's last imported save); a save of a session none of your worlds has yet is refused, so import one save of a new game in the browser first. If two of your worlds have the same session, the save is refused until only one is left. On the first start the script uploads only the newest save that is already there; older ones can be added with "Add older saves".
 
 **Upload interval.** The script uploads at most one save per interval (default 30 minutes, 0 for no limit). A save that comes in sooner waits; when the interval is up, only the newest waiting save is uploaded and the ones in between are skipped (in "every new save" mode the log names them). Saves the world already has and failed uploads do not count. The time of the last upload is kept in the state file, so a restart keeps the limit.
 
