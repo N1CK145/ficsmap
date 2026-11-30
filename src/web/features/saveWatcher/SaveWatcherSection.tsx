@@ -1,21 +1,22 @@
 import { useFormatDate } from '../../app/dates.js';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CreatedUploadTokenDto, UploadTokenDto } from '../../../shared/api.js';
-import { MAX_UPLOAD_TOKEN_LABEL } from '../../../shared/saveUpload.js';
+import type { ApiKeyDto, CreatedApiKeyDto, UploadTokenDto } from '../../../shared/api.js';
+import { MAX_API_KEY_LABEL } from '../../../shared/saveUpload.js';
 import { ApiClientError } from '../../app/api.js';
 import type { WorldCtx } from '../../app/feature.js';
 import { queryKeys } from '../../app/queryKeys.js';
 import { Badge } from '../../components/Badge.js';
-import { Button } from '../../components/Button.js';
+import { Button, buttonClass } from '../../components/Button.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
 import { FIELD_LABEL, fieldClass, NumberField } from '../../components/Field.js';
 import { ReadonlyCopyField } from '../../components/ReadonlyCopyField.js';
 import { SectionHeading } from '../../components/SectionHeading.js';
 import { SegmentedControl } from '../../components/SegmentedControl.js';
+import { useToast } from '../../components/Toast.js';
 import { SettingsBlock } from '../sharing/SettingsPage.js';
-import { createUploadToken, revokeUploadToken, useUploadTokens } from './api.js';
+import { createApiKey, revokeApiKey, revokeUploadToken, useApiKeys, useUploadTokens } from './api.js';
 import {
   configProblems, INTERVAL_DEFAULT, INTERVAL_MAX, INTERVAL_MIN, parseSessionNames, POLL_DEFAULT, POLL_MAX, POLL_MIN, runSteps, watcherDownload, WATCH_PLATFORMS,
   type UploadMode, type WatchConfig, type WatchPlatform,
@@ -58,49 +59,58 @@ function CodeBlock({ label, code }: { label: string; code: string }) {
   );
 }
 
-function TokenRow({ token, onRevoke }: { token: UploadTokenDto; onRevoke(): void }) {
-  const { t, i18n } = useTranslation();
+interface KeyRowProps {
+  label: string;
+  createdAt: number;
+  /** Who created it (world keys); account keys are the user's own. */
+  createdBy?: string | null;
+  lastUsedAt: number | null;
+  badge?: string;
+  onRevoke(): void;
+}
+
+function KeyRow({ label, createdAt, createdBy, lastUsedAt, badge, onRevoke }: KeyRowProps) {
+  const { t } = useTranslation();
   const formatDate = useFormatDate();
   const fmt = (ms: number) => formatDate(ms, { dateStyle: 'medium', timeStyle: 'short' });
   return (
-    <li aria-label={token.label} className="flex items-center gap-3 border-b border-line py-2 last:border-b-0">
+    <li aria-label={label} className="flex items-center gap-3 border-b border-line py-2 last:border-b-0">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="truncate font-medium">{token.label}</span>
-          {token.anySession && <Badge tone="power">{t('saveWatcher.tokens.anySessionBadge')}</Badge>}
+          <span className="truncate font-medium">{label}</span>
+          {badge && <Badge tone="power">{badge}</Badge>}
         </div>
         <span className="text-xs text-muted max-[899px]:text-sm">
-          {t('saveWatcher.tokens.created', { date: fmt(token.createdAt), name: token.createdBy ?? '—' })}
+          {createdBy === undefined
+            ? t('saveWatcher.tokens.createdAt', { date: fmt(createdAt) })
+            : t('saveWatcher.tokens.created', { date: fmt(createdAt), name: createdBy ?? '—' })}
           {' · '}
-          {token.lastUsedAt === null ? t('saveWatcher.tokens.neverUsed') : t('saveWatcher.tokens.lastUsed', { date: fmt(token.lastUsedAt) })}
+          {lastUsedAt === null ? t('saveWatcher.tokens.neverUsed') : t('saveWatcher.tokens.lastUsed', { date: fmt(lastUsedAt) })}
         </span>
       </div>
-      <Button size="sm" variant="secondary" onClick={onRevoke} aria-label={t('saveWatcher.tokens.revokeNamed', { name: token.label })}>
+      <Button size="sm" variant="secondary" onClick={onRevoke} aria-label={t('saveWatcher.tokens.revokeNamed', { name: label })}>
         {t('saveWatcher.tokens.revoke')}
       </Button>
     </li>
   );
 }
 
-/** Step 1: create, show once, list and revoke upload tokens. */
-function TokensPart({ ctx, created, onCreated }: { ctx: WorldCtx; created: CreatedUploadTokenDto | null; onCreated(c: CreatedUploadTokenDto | null): void }) {
+/** Step 1: create, show once, list and revoke the account's API keys. */
+function KeysPart({ created, onCreated }: { created: CreatedApiKeyDto | null; onCreated(c: CreatedApiKeyDto | null): void }) {
   const { t } = useTranslation();
-  const { worldId, queryClient, toast } = ctx;
-  const tokens = useUploadTokens(worldId);
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const keys = useApiKeys();
   const [label, setLabel] = useState('');
-  const [anySession, setAnySession] = useState(false);
-  const [revoking, setRevoking] = useState<UploadTokenDto | null>(null);
+  const [revoking, setRevoking] = useState<ApiKeyDto | null>(null);
   const labelId = useId();
-  const anyId = useId();
-  const anyHintId = useId();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.uploadTokens(worldId) });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys() });
 
   const create = useMutation({
-    mutationFn: () => createUploadToken(worldId, { label: label.trim(), anySession }),
+    mutationFn: () => createApiKey({ label: label.trim() }),
     onSuccess: async c => {
       onCreated(c);
       setLabel('');
-      setAnySession(false);
       await refresh();
     },
     onError: err => toast.show({
@@ -109,10 +119,10 @@ function TokensPart({ ctx, created, onCreated }: { ctx: WorldCtx; created: Creat
   });
 
   const revoke = useMutation({
-    mutationFn: (id: number) => revokeUploadToken(worldId, id),
+    mutationFn: (id: number) => revokeApiKey(id),
     onSuccess: async (_v, id) => {
       setRevoking(null);
-      if (created?.token.id === id) onCreated(null);
+      if (created?.key.id === id) onCreated(null);
       toast.show({ message: t('saveWatcher.tokens.revoked') });
       await refresh();
     },
@@ -127,17 +137,21 @@ function TokensPart({ ctx, created, onCreated }: { ctx: WorldCtx; created: Creat
     if (label.trim() && !create.isPending) create.mutate();
   }
 
-  const list = tokens.data ?? [];
+  const list = keys.data ?? [];
   return (
     <div className="flex flex-col gap-3">
       <SectionHeading as="h4" end={list.length > 0 ? list.length : undefined}>{t('saveWatcher.tokens.title')}</SectionHeading>
-      {tokens.isError && <p role="alert" className="text-sm text-conflict">{t('saveWatcher.tokens.loadFailed')}</p>}
-      {tokens.isSuccess && list.length === 0 && <p className="text-sm text-muted">{t('saveWatcher.tokens.none')}</p>}
-      {list.length > 0 && <ul aria-label={t('saveWatcher.tokens.title')} className="flex flex-col">{list.map(tok => <TokenRow key={tok.id} token={tok} onRevoke={() => setRevoking(tok)} />)}</ul>}
+      {keys.isError && <p role="alert" className="text-sm text-conflict">{t('saveWatcher.tokens.loadFailed')}</p>}
+      {keys.isSuccess && list.length === 0 && <p className="text-sm text-muted">{t('saveWatcher.tokens.none')}</p>}
+      {list.length > 0 && (
+        <ul aria-label={t('saveWatcher.tokens.title')} className="flex flex-col">
+          {list.map(k => <KeyRow key={k.id} label={k.label} createdAt={k.createdAt} lastUsedAt={k.lastUsedAt} onRevoke={() => setRevoking(k)} />)}
+        </ul>
+      )}
 
       {created && (
         <div role="status" className="flex flex-col gap-2 chamfer border border-accent/50 bg-accent/8 p-3">
-          <p className="text-sm font-semibold">{t('saveWatcher.tokens.createdTitle', { name: created.token.label })}</p>
+          <p className="text-sm font-semibold">{t('saveWatcher.tokens.createdTitle', { name: created.key.label })}</p>
           <ReadonlyCopyField
             label={t('saveWatcher.tokens.secretLabel')}
             value={created.secret}
@@ -154,19 +168,12 @@ function TokensPart({ ctx, created, onCreated }: { ctx: WorldCtx; created: Creat
           <input
             id={labelId}
             value={label}
-            maxLength={MAX_UPLOAD_TOKEN_LABEL}
+            maxLength={MAX_API_KEY_LABEL}
             placeholder={t('saveWatcher.tokens.labelPlaceholder')}
             onChange={e => setLabel(e.target.value)}
             className={fieldClass({}, 'min-w-0 flex-1 basis-48')}
           />
           <Button type="submit" variant={created ? 'secondary' : 'primary'} disabled={!label.trim() || create.isPending}>{t('saveWatcher.tokens.create')}</Button>
-        </div>
-        <div className="flex items-start gap-2">
-          <input id={anyId} type="checkbox" checked={anySession} onChange={e => setAnySession(e.target.checked)} aria-describedby={anyHintId} className="mt-0.5 size-4 shrink-0 accent-accent focus-ring max-[899px]:size-5" />
-          <div className="flex flex-col">
-            <label htmlFor={anyId} className="text-sm">{t('saveWatcher.tokens.anySession')}</label>
-            <span id={anyHintId} className="text-xs text-muted max-[899px]:text-sm">{t('saveWatcher.tokens.anySessionHint')}</span>
-          </div>
         </div>
       </form>
 
@@ -187,12 +194,11 @@ const PLATFORM_DEFAULT = (p: WatchPlatform): string => SAVE_PRESETS[PRESETS_FOR[
 const PRESET_VALUES = new Set(Object.values(SAVE_PRESETS));
 
 /** Step 2: configure and download the script, and how to run it. */
-function GeneratorPart({ ctx, secret }: { ctx: WorldCtx; secret: string | undefined }) {
+function GeneratorPart({ secret }: { secret: string | undefined }) {
   const { t } = useTranslation();
-  const { worldId, world } = ctx;
   const [platform, setPlatform] = useState<WatchPlatform>('powershell');
   const [saveDir, setSaveDir] = useState(PLATFORM_DEFAULT('powershell'));
-  const [session, setSession] = useState(world.lastImport?.sessionName ?? '');
+  const [session, setSession] = useState('');
   const [poll, setPoll] = useState(String(POLL_DEFAULT));
   const [interval, setIntervalText] = useState(String(INTERVAL_DEFAULT));
   const [mode, setMode] = useState<UploadMode>('newest');
@@ -215,7 +221,6 @@ function GeneratorPart({ ctx, secret }: { ctx: WorldCtx; secret: string | undefi
 
   const config: WatchConfig = {
     serverUrl: window.location.origin,
-    worldId,
     token: typedToken.trim(),
     saveDir,
     sessionFilters: parseSessionNames(session),
@@ -255,7 +260,7 @@ function GeneratorPart({ ctx, secret }: { ctx: WorldCtx; secret: string | undefi
           onChange={e => setTypedToken(e.target.value)}
           spellCheck={false}
           autoComplete="off"
-          placeholder="fsm_…"
+          placeholder="fsk_…"
           aria-invalid={typedToken !== '' && problems.includes('token')}
           aria-describedby={`${ids.token}-hint`}
           className={fieldClass({}, 'min-w-0 font-mono text-sm')}
@@ -360,18 +365,84 @@ function GeneratorPart({ ctx, secret }: { ctx: WorldCtx; secret: string | undefi
 }
 
 /**
- * World settings → "Automatic upload" (owner and admins): upload tokens for the save watcher and its script generator. A script
- * on the player's PC or server watches the save folder and uploads every new save; the server parses it like an
- * import (`POST /api/worlds/:id/saves`).
+ * Profile → "Automatic upload" (shown to users who own or administer a world): the account's API keys and the script
+ * generator. A script on the player's PC or server watches the save folder and uploads every new save to
+ * `POST /api/saves`; the server puts it into the user's world of the save's session (as owner or admin) and parses it
+ * like an import.
+ */
+export function AccountUploadSection() {
+  const { t } = useTranslation();
+  const [created, setCreated] = useState<CreatedApiKeyDto | null>(null);
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-muted">{t('saveWatcher.intro')}</p>
+      <KeysPart created={created} onCreated={setCreated} />
+      <GeneratorPart secret={created?.secret} />
+    </div>
+  );
+}
+
+/**
+ * World settings → "Automatic upload" (owner and admins): points to the profile, where keys and the script are set up
+ * for all worlds at once, and lists this world's older upload keys (from scripts made per world) to revoke them.
  */
 export function SaveWatcherSection({ ctx }: { ctx: WorldCtx }) {
   const { t } = useTranslation();
-  const [created, setCreated] = useState<CreatedUploadTokenDto | null>(null);
+  const { worldId, queryClient, toast, navigate } = ctx;
+  const tokens = useUploadTokens(worldId);
+  const [revoking, setRevoking] = useState<UploadTokenDto | null>(null);
+  const revoke = useMutation({
+    mutationFn: (id: number) => revokeUploadToken(worldId, id),
+    onSuccess: async () => {
+      setRevoking(null);
+      toast.show({ message: t('saveWatcher.tokens.revoked') });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.uploadTokens(worldId) });
+    },
+    onError: () => {
+      setRevoking(null);
+      toast.show({ message: t('saveWatcher.tokens.revokeFailed') });
+    },
+  });
+  const list = tokens.data ?? [];
   return (
     <SettingsBlock title={t('saveWatcher.title')}>
-      <p className="text-sm text-muted">{t('saveWatcher.intro')}</p>
-      <TokensPart ctx={ctx} created={created} onCreated={setCreated} />
-      <GeneratorPart ctx={ctx} secret={created?.secret} />
+      <p className="text-sm text-muted">{t('saveWatcher.worldIntro')}</p>
+      <a
+        href="/profile"
+        onClick={e => { e.preventDefault(); navigate('/profile'); }}
+        className={buttonClass({ variant: 'secondary', size: 'sm' }, 'self-start')}
+      >
+        {t('saveWatcher.toProfile')}
+      </a>
+      {tokens.isError && <p role="alert" className="text-sm text-conflict">{t('saveWatcher.tokens.loadFailed')}</p>}
+      {list.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <SectionHeading as="h4" end={list.length}>{t('saveWatcher.legacy.title')}</SectionHeading>
+          <p className="text-sm text-muted">{t('saveWatcher.legacy.hint')}</p>
+          <ul aria-label={t('saveWatcher.legacy.title')} className="flex flex-col">
+            {list.map(tok => (
+              <KeyRow
+                key={tok.id}
+                label={tok.label}
+                createdAt={tok.createdAt}
+                createdBy={tok.createdBy}
+                lastUsedAt={tok.lastUsedAt}
+                badge={tok.anySession ? t('saveWatcher.tokens.anySessionBadge') : undefined}
+                onRevoke={() => setRevoking(tok)}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
+      <ConfirmDialog
+        open={revoking !== null}
+        danger
+        busy={revoke.isPending}
+        message={t('saveWatcher.tokens.revokeConfirm', { name: revoking?.label ?? '' })}
+        confirmLabel={t('saveWatcher.tokens.revokeAction')}
+        onConfirm={() => { if (revoking) revoke.mutate(revoking.id); }}
+        onCancel={() => setRevoking(null)}
+      />
     </SettingsBlock>
   );
 }

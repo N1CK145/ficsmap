@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { crc32 as nodeCrc32 } from 'node:zlib';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import type { MeDto, WorldDto } from '../../src/shared/api.js';
 import type { WorldCtx } from '../../src/web/app/feature.js';
@@ -12,25 +13,25 @@ import {
   type WatchConfig,
 } from '../../src/web/features/saveWatcher/generate.js';
 import { SAVE_PRESETS } from '../../src/web/features/saveWatcher/paths.js';
-import { SaveWatcherSection } from '../../src/web/features/saveWatcher/SaveWatcherSection.js';
+import { AccountUploadSection, SaveWatcherSection } from '../../src/web/features/saveWatcher/SaveWatcherSection.js';
 import { crc32 } from '../../src/web/features/saveWatcher/zip.js';
 import { stubFetch } from './fetchStub.js';
 
 const W = '11111111-1111-4111-8111-111111111111';
-const TOKEN = `fsm_7_${'a'.repeat(21)}-_${'B'.repeat(20)}`;
-const EVIL = `it's "$(rm -rf ~)" \`x\` $HOME ‘q’ ; echo pwned # @@TOKEN@@`;
+const TOKEN = `fsk_7_${'a'.repeat(21)}-_${'B'.repeat(20)}`;
+const EVIL = `it's "$(rm -rf ~)" \`x\` $HOME ‘q’ ; echo pwned # @@API_KEY@@`;
 
 const cfg = (over: Partial<WatchConfig> = {}): WatchConfig => ({
-  serverUrl: 'https://ficsmap.example', worldId: W, token: TOKEN, saveDir: '/srv/saves', sessionFilters: ['Letz Fetz'],
+  serverUrl: 'https://ficsmap.example', token: TOKEN, saveDir: '/srv/saves', sessionFilters: ['Letz Fetz'],
   pollSeconds: 30, intervalMinutes: 30, mode: 'newest', ...over,
 });
 
 /** What bash makes of the settings block of a rendered script (only the assignments run). */
 function bashValues(script: string): Record<string, string | string[]> {
   const settings = script.slice(script.indexOf('# --- Settings'), script.indexOf('# --- End of settings'));
-  const out = execFileSync('bash', ['-c', `${settings}\nprintf '%s\\0' "$SERVER_URL" "$WORLD_ID" "$UPLOAD_TOKEN" "$SAVE_DIR" "$POLL_SECONDS" "$UPLOAD_INTERVAL_MINUTES" "$UPLOAD_MODE" "$STATE_DIR" "\${SESSION_FILTER[@]}"`], { encoding: 'utf8' });
-  const [server, world, token, saveDir, poll, interval, mode, state, ...sessions] = out.split('\0').slice(0, -1);
-  return { server: server!, world: world!, token: token!, saveDir: saveDir!, sessions, poll: poll!, interval: interval!, mode: mode!, state: state! };
+  const out = execFileSync('bash', ['-c', `${settings}\nprintf '%s\\0' "$SERVER_URL" "$API_KEY" "$SAVE_DIR" "$POLL_SECONDS" "$UPLOAD_INTERVAL_MINUTES" "$UPLOAD_MODE" "$STATE_DIR" "\${SESSION_FILTER[@]}"`], { encoding: 'utf8' });
+  const [server, token, saveDir, poll, interval, mode, state, ...sessions] = out.split('\0').slice(0, -1);
+  return { server: server!, token: token!, saveDir: saveDir!, sessions, poll: poll!, interval: interval!, mode: mode!, state: state! };
 }
 
 /** The entries of a stored zip: name → text. */
@@ -64,7 +65,7 @@ describe('save watcher script generator', () => {
 
   it('bash reads every value back exactly, however hostile', () => {
     const v = bashValues(renderBash(cfg({ saveDir: EVIL, sessionFilters: [EVIL, 'Letz Fetz'] })));
-    expect(v).toEqual({ server: 'https://ficsmap.example', world: W, token: TOKEN, saveDir: EVIL, sessions: [EVIL, 'Letz Fetz'], poll: '30', interval: '30', mode: 'newest', state: '' });
+    expect(v).toEqual({ server: 'https://ficsmap.example', token: TOKEN, saveDir: EVIL, sessions: [EVIL, 'Letz Fetz'], poll: '30', interval: '30', mode: 'newest', state: '' });
     expect(bashValues(renderBash(cfg({ sessionFilters: [] })))).toMatchObject({ sessions: [] });
     expect(bashValues(renderBash(cfg(), { docker: true }))).toMatchObject({ saveDir: '/saves', state: '/state' });
     expect(bashValues(renderBash(cfg({ intervalMinutes: 0 })))).toMatchObject({ interval: '0' });
@@ -80,7 +81,7 @@ describe('save watcher script generator', () => {
   it('renders every placeholder, and only known ones', () => {
     for (const text of [renderBash(cfg()), renderPowerShell(cfg()), renderCompose(cfg())]) expect(text).not.toMatch(/@@[A-Z_]+@@/);
     // A placeholder typed into a value stays text (one pass, values are not filled again).
-    expect(renderCompose(cfg({ saveDir: '@@TOKEN@@' }))).toContain(`source: '@@TOKEN@@'`);
+    expect(renderCompose(cfg({ saveDir: '@@API_KEY@@' }))).toContain(`source: '@@API_KEY@@'`);
     expect(() => fill('x @@NOPE@@', {})).toThrow('No value for @@NOPE@@');
   });
 
@@ -89,7 +90,8 @@ describe('save watcher script generator', () => {
     expect(ps).toContain(`$SaveDir = '%LOCALAPPDATA%\\FactoryGame\\Saved\\SaveGames'`);
     expect(ps).toContain(`$SessionFilter = @('O''Brien', 'Letz Fetz')`);
     expect(renderPowerShell(cfg({ sessionFilters: [] }))).toContain('$SessionFilter = @()\r\n');
-    expect(ps).toContain(`$UploadToken = '${TOKEN}'`);
+    expect(ps).toContain(`$ApiKey = '${TOKEN}'`);
+    expect(ps).not.toMatch(/WorldId/);
     expect(ps).toContain('$UploadIntervalMinutes = 30\r\n');
     expect(renderPowerShell(cfg({ intervalMinutes: 0 }))).toContain('$UploadIntervalMinutes = 0\r\n');
     expect(ps).not.toMatch(/[^\r]\n/);
@@ -106,6 +108,8 @@ describe('save watcher script generator', () => {
     expect(configProblems(cfg({ token: 'nope', saveDir: 'a\nb', sessionFilters: ['ok', 'x\u0000'], pollSeconds: 2, serverUrl: 'https://x.test/#>', intervalMinutes: -1 })))
       .toEqual(['serverUrl', 'token', 'saveDir', 'sessionFilter', 'pollSeconds', 'intervalMinutes']);
     expect(configProblems(cfg({ sessionFilters: [''] }))).toEqual(['sessionFilter']);
+    // A world's upload token is not an API key.
+    expect(configProblems(cfg({ token: TOKEN.replace('fsk_', 'fsm_') }))).toEqual(['token']);
     expect(configProblems(cfg({ sessionFilters: Array.from({ length: 51 }, (_, i) => `s${i}`) }))).toEqual(['sessionFilter']);
     for (const bad of [1441, 1.5, Number.NaN]) expect(configProblems(cfg({ intervalMinutes: bad }))).toEqual(['intervalMinutes']);
     for (const ok of [0, 1, 1440]) expect(configProblems(cfg({ intervalMinutes: ok }))).toEqual([]);
@@ -116,7 +120,9 @@ describe('save watcher script generator', () => {
     const dec = (d: Uint8Array) => new TextDecoder().decode(d);
     const sh = watcherDownload('bash', cfg());
     expect(sh.fileName).toBe('ficsmap-watch.sh');
-    expect(dec(sh.data)).toContain(`UPLOAD_TOKEN='${TOKEN}'`);
+    expect(dec(sh.data)).toContain(`API_KEY='${TOKEN}'`);
+    expect(dec(sh.data)).toContain('/api/saves');
+    expect(dec(sh.data)).not.toMatch(/WORLD_ID/);
     expect(dec(sh.data)).not.toContain('\r');
     const ps = watcherDownload('powershell', cfg());
     expect(ps.fileName).toBe('ficsmap-watch.ps1');
@@ -128,7 +134,7 @@ describe('save watcher script generator', () => {
     expect([...files.keys()]).toEqual(['ficsmap-watch/Dockerfile', 'ficsmap-watch/ficsmap-watch.sh', 'ficsmap-watch/docker-compose.yml']);
     expect([...files.values()].every(f => f.crcOk)).toBe(true);
     expect(files.get('ficsmap-watch/ficsmap-watch.sh')).toMatchObject({ mode: 0o755 });
-    expect(files.get('ficsmap-watch/ficsmap-watch.sh')!.text).toContain(`UPLOAD_TOKEN='${TOKEN}'`);
+    expect(files.get('ficsmap-watch/ficsmap-watch.sh')!.text).toContain(`API_KEY='${TOKEN}'`);
     expect(files.get('ficsmap-watch/ficsmap-watch.sh')!.text).toContain(`SAVE_DIR='/saves'`);
     expect(files.get('ficsmap-watch/docker-compose.yml')!.text).toContain(`source: '~/my saves'`);
     expect(files.get('ficsmap-watch/Dockerfile')!.text).toMatch(/^FROM alpine:/m);
@@ -159,19 +165,21 @@ const world: WorldDto = {
   lastImport: { at: 0, sessionName: 'Letz Fetz', fileName: 'x.sav' },
 };
 
-function Section() {
+const worldNavigate = vi.fn();
+
+function WorldSection() {
   const toast = useToast();
   const queryClient = useQueryClient();
-  const ctx = { worldId: W, world, me: { id: 1 } as MeDto, toast, navigate: vi.fn(), queryClient } as unknown as WorldCtx;
+  const ctx = { worldId: W, world, me: { id: 1 } as MeDto, toast, navigate: worldNavigate, queryClient } as unknown as WorldCtx;
   return <SaveWatcherSection ctx={ctx} />;
 }
 
-function renderSection() {
+function renderWith(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><ToastProvider><Section /></ToastProvider></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><ToastProvider>{node}</ToastProvider></QueryClientProvider>);
 }
 
-describe('SaveWatcherSection', () => {
+describe('AccountUploadSection', () => {
   const blobs: Blob[] = [];
   beforeAll(() => { initI18n(['en']); });
   beforeEach(() => {
@@ -183,29 +191,28 @@ describe('SaveWatcherSection', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
   it('creates a key, shows it once, fills it into the script and downloads the script with it', async () => {
-    const token = { id: 7, label: 'Gaming PC', anySession: true, createdAt: 0, createdBy: 'Nick', lastUsedAt: null };
+    const key = { id: 7, label: 'Gaming PC', createdAt: 0, lastUsedAt: null };
     let list: unknown[] = [];
     const { calls } = stubFetch({
-      [`GET /api/worlds/${W}/upload-tokens`]: () => ({ body: list }),
-      [`POST /api/worlds/${W}/upload-tokens`]: () => { list = [token]; return { status: 201, body: { token, secret: TOKEN } }; },
+      'GET /api/me/api-keys': () => ({ body: list }),
+      'POST /api/me/api-keys': () => { list = [key]; return { status: 201, body: { key, secret: TOKEN } }; },
     });
-    renderSection();
+    renderWith(<AccountUploadSection />);
     expect(await screen.findByText('No key yet.')).toBeInTheDocument();
     const download = screen.getByRole('button', { name: 'Download ficsmap-watch.ps1' });
     expect(download).toBeDisabled();
-    expect(screen.getByText('Create or paste an upload key first.')).toBeInTheDocument();
+    expect(screen.getByText('Create or paste an API key first.')).toBeInTheDocument();
 
     await userEvent.type(screen.getByRole('textbox', { name: 'Name of the new key' }), 'Gaming PC');
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Accept saves of any session' }));
     await userEvent.click(screen.getByRole('button', { name: 'Create key' }));
-    await waitFor(() => expect(calls).toContainEqual({ method: 'POST', path: `/api/worlds/${W}/upload-tokens`, body: { label: 'Gaming PC', anySession: true } }));
-    expect(await screen.findByRole('textbox', { name: 'New upload key' })).toHaveValue(TOKEN);
-    expect(screen.getByRole('textbox', { name: 'Upload key', description: 'The new key is filled in.' })).toHaveValue(TOKEN);
+    await waitFor(() => expect(calls).toContainEqual({ method: 'POST', path: '/api/me/api-keys', body: { label: 'Gaming PC' } }));
+    expect(await screen.findByRole('textbox', { name: 'New API key' })).toHaveValue(TOKEN);
+    expect(screen.getByRole('textbox', { name: 'API key', description: 'The new key is filled in.' })).toHaveValue(TOKEN);
     const row = await screen.findByRole('listitem', { name: 'Gaming PC' });
-    expect(within(row).getByText('any session')).toBeInTheDocument();
+    expect(within(row).getByText(/never used/)).toBeInTheDocument();
 
-    // The session of the world's last import is the default filter.
-    expect(screen.getByRole('textbox', { name: 'Session names' })).toHaveValue('Letz Fetz');
+    // No session filter by default: every save goes to the world of its session.
+    expect(screen.getByRole('textbox', { name: 'Session names' })).toHaveValue('');
     // The upload interval: 30 minutes by default, 0 to 1440.
     const interval = screen.getByLabelText('At most one upload every');
     expect(interval).toHaveValue(30);
@@ -218,15 +225,15 @@ describe('SaveWatcherSection', () => {
     await userEvent.click(download);
     expect(blobs).toHaveLength(1);
     const text = await blobs[0]!.text();
-    expect(text).toContain(`$UploadToken = '${TOKEN}'`);
+    expect(text).toContain(`$ApiKey = '${TOKEN}'`);
     expect(text).toContain(`$ServerUrl = '${window.location.origin}'`);
-    expect(text).toContain(`$SessionFilter = @('Letz Fetz')`);
+    expect(text).toContain('$SessionFilter = @()');
     expect(text).toContain('$UploadIntervalMinutes = 45');
   });
 
   it('switching the platform swaps the default folder, the file and the run instructions', async () => {
-    stubFetch({ [`GET /api/worlds/${W}/upload-tokens`]: { body: [] } });
-    renderSection();
+    stubFetch({ 'GET /api/me/api-keys': { body: [] } });
+    renderWith(<AccountUploadSection />);
     const folder = screen.getByRole('textbox', { name: 'Save folder' });
     expect(folder).toHaveValue(SAVE_PRESETS.windows);
     await userEvent.click(screen.getByRole('radio', { name: 'Linux (bash)' }));
@@ -244,21 +251,53 @@ describe('SaveWatcherSection', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Windows (PowerShell)' }));
     expect(screen.getByRole('textbox', { name: 'Save folder' })).toHaveValue('/srv/saves');
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Upload key' }), TOKEN);
+    await userEvent.type(screen.getByRole('textbox', { name: 'API key' }), TOKEN);
     await userEvent.click(screen.getByRole('radio', { name: 'Docker' }));
     await userEvent.click(screen.getByRole('button', { name: 'Download ficsmap-watch.zip' }));
     expect(blobs[0]!.type).toBe('application/zip');
   });
 
   it('revokes a key after confirming', async () => {
-    const token = { id: 3, label: 'Server', anySession: false, createdAt: 0, createdBy: 'Nick', lastUsedAt: Date.UTC(2026, 10, 8) };
+    const key = { id: 3, label: 'Server', createdAt: 0, lastUsedAt: Date.UTC(2026, 10, 8) };
+    const { calls } = stubFetch({
+      'GET /api/me/api-keys': { body: [key] },
+      'DELETE /api/me/api-keys/3': { status: 204 },
+    });
+    renderWith(<AccountUploadSection />);
+    const row = await screen.findByRole('listitem', { name: 'Server' });
+    expect(within(row).getByText(/last used/)).toBeInTheDocument();
+    await userEvent.click(within(row).getByRole('button', { name: 'Revoke Server' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Revoke key' }));
+    await waitFor(() => expect(calls).toContainEqual({ method: 'DELETE', path: '/api/me/api-keys/3', body: undefined }));
+  });
+});
+
+describe('SaveWatcherSection (world settings)', () => {
+  beforeAll(() => { initI18n(['en']); });
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it('points to the profile and offers no key or script of its own', async () => {
+    stubFetch({ [`GET /api/worlds/${W}/upload-tokens`]: { body: [] } });
+    renderWith(<WorldSection />);
+    const link = screen.getByRole('link', { name: 'Set up in the profile' });
+    expect(link).toHaveAttribute('href', '/profile');
+    await userEvent.click(link);
+    expect(worldNavigate).toHaveBeenCalledWith('/profile');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Create key' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('Older upload keys of this world')).not.toBeInTheDocument();
+  });
+
+  it('lists the world\'s older upload keys and revokes one after confirming', async () => {
+    const token = { id: 3, label: 'Server', anySession: true, createdAt: 0, createdBy: 'Nick', lastUsedAt: null };
     const { calls } = stubFetch({
       [`GET /api/worlds/${W}/upload-tokens`]: { body: [token] },
       [`DELETE /api/worlds/${W}/upload-tokens/3`]: { status: 204 },
     });
-    renderSection();
+    renderWith(<WorldSection />);
     const row = await screen.findByRole('listitem', { name: 'Server' });
-    expect(within(row).getByText(/last used/)).toBeInTheDocument();
+    expect(within(row).getByText('any session')).toBeInTheDocument();
+    expect(within(row).getByText(/by Nick/)).toBeInTheDocument();
     await userEvent.click(within(row).getByRole('button', { name: 'Revoke Server' }));
     await userEvent.click(screen.getByRole('button', { name: 'Revoke key' }));
     await waitFor(() => expect(calls).toContainEqual({ method: 'DELETE', path: `/api/worlds/${W}/upload-tokens/3`, body: undefined }));

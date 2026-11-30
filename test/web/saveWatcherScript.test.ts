@@ -10,8 +10,7 @@ import { renderBash, type WatchConfig } from '../../src/web/features/saveWatcher
  * across restarts (every `--once` run is a new process), the modes, and that duplicates do not count as an upload.
  */
 
-const W = '11111111-1111-4111-8111-111111111111';
-const TOKEN = `fsm_7_${'a'.repeat(21)}-_${'B'.repeat(20)}`;
+const TOKEN = `fsk_7_${'a'.repeat(21)}-_${'B'.repeat(20)}`;
 
 function hasTools(): boolean {
   try {
@@ -22,16 +21,16 @@ function hasTools(): boolean {
   }
 }
 
-interface Upload { name: string; auth: string | undefined }
+interface Upload { name: string; auth: string | undefined; path: string | undefined }
 
 /** The fake server: records each upload; `answer` picks the reply per save name (default: 201 imported). */
-async function fakeServer(answer: (name: string) => { code: number; body: object } = () => ({ code: 201, body: { status: 'imported', newlyChecked: 0, snapshot: true } })) {
+async function fakeServer(answer: (name: string) => { code: number; body: object } = () => ({ code: 201, body: { status: 'imported', sessionName: 'Letz Fetz', newlyChecked: 0, snapshot: true, world: { id: 'w', name: 'Alpha "1"' } } })) {
   const uploads: Upload[] = [];
   const server: Server = createServer((req, res) => {
     req.on('data', () => {});
     req.on('end', () => {
       const name = decodeURIComponent(String(req.headers['x-save-name'] ?? ''));
-      uploads.push({ name, auth: req.headers.authorization });
+      uploads.push({ name, auth: req.headers.authorization, path: req.url });
       const a = answer(name);
       res.writeHead(a.code, { 'content-type': 'application/json' }).end(JSON.stringify(a.body));
     });
@@ -48,10 +47,10 @@ function setupDirs(over: Partial<WatchConfig>, serverUrl: string) {
   mkdirSync(saves);
   const script = join(dir, 'ficsmap-watch.sh');
   writeFileSync(script, renderBash({
-    serverUrl, worldId: W, token: TOKEN, saveDir: saves, sessionFilters: ['Letz Fetz'], pollSeconds: 30, intervalMinutes: 1, mode: 'newest', ...over,
+    serverUrl, token: TOKEN, saveDir: saves, sessionFilters: ['Letz Fetz'], pollSeconds: 30, intervalMinutes: 1, mode: 'newest', ...over,
   }));
   chmodSync(script, 0o755);
-  const stateFile = join(state, `uploaded-${W}.txt`);
+  const stateFile = join(state, 'uploaded.txt');
   /** A finished save, written `ageSec` seconds ago (older than the 5 s stability wait, so taken at once). */
   const save = (name: string, ageSec: number) => {
     const f = join(saves, `Letz Fetz_${name}.sav`);
@@ -95,6 +94,8 @@ describe.skipIf(!hasTools())('bash save watcher: upload interval', () => {
     expect(r.code).toBe(0);
     expect(server.uploads.map(u => u.name)).toEqual(['Letz Fetz_a.sav']);
     expect(server.uploads[0]!.auth).toBe(`Bearer ${TOKEN}`);
+    expect(server.uploads[0]!.path).toBe('/api/saves');
+    expect(r.out).toContain('Imported Letz Fetz_a.sav into "Alpha "1"": 0 newly checked');
     expect(t.lastUploads()).toHaveLength(1);
 
     // A new save right after: a new process (a restart) reads the last upload from the state file and waits.
