@@ -98,7 +98,7 @@ describe('save upload api', () => {
     const t = await secret();
     const res = await upload(t, fakeSaveBytes('Letz Fetz', T2), { 'x-save-name': encodeURIComponent('Letz Fetz_021126 Öl.sav') });
     expect(res.statusCode).toBe(201);
-    expect(res.json()).toEqual({ status: 'imported', sessionName: 'Letz Fetz', saveTime: T2, newlyChecked: 0, conflicts: 0, snapshot: true });
+    expect(res.json()).toEqual({ status: 'imported', sessionName: 'Letz Fetz', saveTime: T2, newlyChecked: 0, conflicts: 0, snapshot: true, world: { id: world.id, name: 'W' } });
     const w = (await app.inject({ url: `/api/worlds/${world.id}`, headers: { cookie: owner } })).json();
     expect(w.lastImport).toMatchObject({ sessionName: 'Letz Fetz', fileName: 'Letz Fetz_021126 Öl.sav' });
     expect(events.map(e => e[1].type)).toEqual(expect.arrayContaining(['import', 'snapshots']));
@@ -124,7 +124,7 @@ describe('save upload api', () => {
     expect((await upload(tok, fakeSaveBytes('S', T2))).json().status).toBe('imported');
     const older = await upload(tok, fakeSaveBytes('S', T1));
     expect(older.statusCode).toBe(201);
-    expect(older.json()).toEqual({ status: 'snapshot', sessionName: 'S', saveTime: T1, snapshot: true });
+    expect(older.json()).toEqual({ status: 'snapshot', sessionName: 'S', saveTime: T1, snapshot: true, world: { id: world.id, name: 'W' } });
     const w = (await app.inject({ url: `/api/worlds/${world.id}`, headers: { cookie: owner } })).json();
     expect(w.lastImport.at).toBe(9_000);
     const newer = await upload(tok, fakeSaveBytes('S', T3));
@@ -133,7 +133,7 @@ describe('save upload api', () => {
     for (const t of [T1, T2, T3]) {
       const dup = await upload(tok, fakeSaveBytes('S', t));
       expect(dup.statusCode).toBe(200);
-      expect(dup.json()).toEqual({ status: 'duplicate', sessionName: 'S', saveTime: t, snapshot: true });
+      expect(dup.json()).toEqual({ status: 'duplicate', sessionName: 'S', saveTime: t, snapshot: true, world: { id: world.id, name: 'W' } });
     }
     expect(parser.calls).toBe(calls);
     const snaps = (await app.inject({ url: `/api/worlds/${world.id}/snapshots`, headers: { cookie: owner } })).json();
@@ -141,7 +141,7 @@ describe('save upload api', () => {
   });
 
   it('an older save thinned at once by the retention rule says so (note thinned, snapshot false)', async () => {
-    const { upload, secret } = await setup();
+    const { upload, secret, world } = await setup();
     const tok = await secret();
     expect((await upload(tok, fakeSaveBytes('S', T3))).json().status).toBe('imported');
     // 10 days before T3, two saves in one clock hour: the newer is kept, the older is thinned when it arrives.
@@ -149,7 +149,7 @@ describe('save upload api', () => {
     expect((await upload(tok, fakeSaveBytes('S', old))).json()).toMatchObject({ status: 'snapshot', snapshot: true });
     const res = await upload(tok, fakeSaveBytes('S', old - 60_000));
     expect(res.statusCode).toBe(201);
-    expect(res.json()).toEqual({ status: 'snapshot', sessionName: 'S', saveTime: old - 60_000, snapshot: false, note: 'thinned' });
+    expect(res.json()).toEqual({ status: 'snapshot', sessionName: 'S', saveTime: old - 60_000, snapshot: false, note: 'thinned', world: { id: world.id, name: 'W' } });
   });
 
   it('refuses a save of another session (409 session_mismatch) unless the token accepts any session', async () => {
