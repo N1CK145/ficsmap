@@ -1820,20 +1820,25 @@
   },
   "saveWatcher": {
     "title": "Automatischer Upload",
-    "intro": "Ein kleines Skript auf deinem PC oder Server beobachtet den Spielstand-Ordner und lädt jeden neuen Spielstand in diese Welt hoch. ficsmap wertet ihn aus wie einen Import: Häkchen, Rohstoffvorkommen und Fabrik-Zeitstrahl.",
+    "intro": "Ein kleines Skript auf deinem PC oder Server beobachtet den Spielstand-Ordner und lädt jeden neuen Spielstand hoch. ficsmap legt jeden Spielstand in deine Welt seiner Sitzung, unter den Welten, die dir gehören oder in denen du Admin bist, und wertet ihn aus wie einen Import: Häkchen, Rohstoffvorkommen und Fabrik-Zeitstrahl. Ein Schlüssel und ein Skript reichen für alle deine Welten.",
+    "worldIntro": "Der automatische Upload wird in deinem Profil eingerichtet: ein API-Schlüssel und ein Skript für alle Welten, die dir gehören oder in denen du Admin bist. Jeder Spielstand landet in der Welt seiner Sitzung.",
+    "toProfile": "Im Profil einrichten",
+    "legacy": {
+      "title": "Ältere Upload-Schlüssel dieser Welt",
+      "hint": "Aus Skripten, die nur für diese Welt erstellt wurden. Sie funktionieren weiter; widerrufe sie, sobald deine Skripte einen API-Schlüssel aus deinem Profil nutzen."
+    },
     "copy": "Kopieren",
     "copied": "Kopiert ✓",
     "tokens": {
-      "title": "Upload-Schlüssel",
+      "title": "API-Schlüssel",
       "none": "Noch kein Schlüssel.",
       "loadFailed": "Die Schlüssel konnten nicht geladen werden.",
       "label": "Name des neuen Schlüssels",
       "labelPlaceholder": "z. B. Gaming-PC",
       "create": "Schlüssel erstellen",
-      "anySession": "Spielstände jeder Sitzung annehmen",
-      "anySessionHint": "Sonst lehnt ficsmap Spielstände ab, die zu einer anderen Sitzung gehören als diese Welt.",
       "anySessionBadge": "jede Sitzung",
       "created": "Erstellt {date} von {name}",
+      "createdAt": "Erstellt {date}",
       "neverUsed": "noch nie benutzt",
       "lastUsed": "zuletzt benutzt {date}",
       "revoke": "Widerrufen",
@@ -1843,9 +1848,9 @@
       "revoked": "Schlüssel widerrufen",
       "revokeFailed": "Der Schlüssel konnte nicht widerrufen werden. Bitte versuche es erneut.",
       "createFailed": "Der Schlüssel konnte nicht erstellt werden. Bitte versuche es erneut.",
-      "limit": "Eine Welt hat höchstens 20 Schlüssel. Widerrufe einen, den du nicht mehr brauchst.",
+      "limit": "Ein Konto hat höchstens 20 Schlüssel. Widerrufe einen, den du nicht mehr brauchst.",
       "createdTitle": "Schlüssel „{name}“ erstellt",
-      "secretLabel": "Neuer Upload-Schlüssel",
+      "secretLabel": "Neuer API-Schlüssel",
       "secretHint": "Wird nur jetzt angezeigt. Er steckt auch im Skript, das du unten herunterlädst."
     },
     "platform": {
@@ -1856,7 +1861,7 @@
     },
     "script": {
       "title": "Skript",
-      "token": "Upload-Schlüssel",
+      "token": "API-Schlüssel",
       "tokenHint": "Erstelle oben einen Schlüssel oder füge einen ein, den du noch hast.",
       "tokenFromNew": "Der neue Schlüssel ist eingetragen.",
       "folder": "Spielstand-Ordner",
@@ -1865,7 +1870,7 @@
       "presetOwn": "Eigener Ordner",
       "folderHint": "Unterordner (etwa der mit deiner Steam- oder Epic-ID) werden mit durchsucht.",
       "session": "Sitzungsnamen",
-      "sessionHint": "Nur Dateien, deren Name mit „Sitzungsname_“ beginnt. Mehrere Sitzungen durch Kommas trennen. Leer: alle Spielstände.",
+      "sessionHint": "Optional. Nur Dateien, deren Name mit „Sitzungsname_“ beginnt; mehrere durch Kommas trennen. Leer: alle Spielstände (jeder landet in der Welt seiner Sitzung).",
       "poll": "Prüfen alle",
       "seconds": "s",
       "pollHint": "{min}–{max} Sekunden. Neue Dateien bemerkt das Skript meist sofort; das ist die Rückfallebene.",
@@ -1879,18 +1884,17 @@
         "all": "Alle neuen Spielstände",
         "allHint": "Bei 0 Minuten Abstand jeder neue Spielstand, der älteste zuerst; ältere landen im Zeitstrahl. Sonst wie „Nur den neuesten Spielstand“, übersprungene stehen im Protokoll."
       },
-      "warning": "Die Datei enthält deinen Upload-Schlüssel. Gib sie nicht weiter: Wer sie hat, kann Spielstände in diese Welt hochladen.",
+      "warning": "Die Datei enthält deinen API-Schlüssel. Gib sie nicht weiter: Wer sie hat, kann Spielstände in die Welten hochladen, die dir gehören oder in denen du Admin bist.",
       "download": "{file} herunterladen",
       "downloaded": "Heruntergeladen"
     },
     "problems": {
-      "token": "Erst einen Upload-Schlüssel erstellen oder eintragen.",
+      "token": "Erst einen API-Schlüssel erstellen oder eintragen.",
       "saveDir": "Gib den Spielstand-Ordner an.",
       "sessionFilter": "Ein Sitzungsname enthält ungültige Zeichen oder ist zu lang (höchstens 50 Namen).",
       "pollSeconds": "Prüfen alle 5 bis 3600 Sekunden.",
       "intervalMinutes": "Höchstens ein Upload alle 0 bis 1440 Minuten.",
-      "serverUrl": "Die Adresse dieses Servers lässt sich nicht verwenden.",
-      "worldId": "Ungültige Welt."
+      "serverUrl": "Die Adresse dieses Servers lässt sich nicht verwenden."
     },
     "run": {
       "title": "Starten",

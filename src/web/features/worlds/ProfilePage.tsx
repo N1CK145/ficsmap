@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 import { DATE_FORMATS, nearestWheelSpeedStop, THEMES, WHEEL_SPEED, WHEEL_SPEED_STOPS } from '../../../shared/prefs.js';
+import { canAdmin } from '../../../shared/roles.js';
 import { dateTimeFormat, useDateFormatPref } from '../../app/dates.js';
 import { savePrefs, useSetPrefs, usePrefsSaveStatus, usePrefsStore, useWheelSpeed } from '../../app/prefs.js';
 import { useThemePref } from '../../app/theme.js';
@@ -13,19 +14,23 @@ import { BackIcon, CheckIcon } from '../../components/icons.js';
 import { LanguageSwitch } from '../../components/LanguageSwitch.js';
 import { SectionMarker } from '../../components/SectionHeading.js';
 import { Window } from '../../components/Window.js';
+import { AccountUploadSection } from '../saveWatcher/SaveWatcherSection.js';
 import { AccountMenu } from './AccountMenu.js';
 import { GeneralInvite } from './GeneralInvite.js';
 import { SignInMethods } from './SignInMethods.js';
-import { useMe } from './queries.js';
+import { useMe, useWorlds } from './queries.js';
 
 /**
  * `/profile`: the signed-in user's own settings, outside any world (reached from the account menu). The mouse wheel
  * speed, the date format and the theme are stored on the account (app/prefs.ts); the language stays a setting of this device.
  * The account's sign-ins (Discord, Steam) are linked and removed here; server owners also get a general invite link.
+ * Users who own or administer a world set up the automatic upload here: API keys and the save watcher script.
  */
 export function ProfilePage() {
   const { t } = useTranslation();
   const me = useMe();
+  const worlds = useWorlds();
+  const mayUpload = worlds.data?.some(w => canAdmin(w.role)) ?? false;
   const navigate = useNavigate();
   const location = useLocation();
   // Opened from the account menu: back to where the user came from; opened directly: to the world list.
@@ -68,6 +73,11 @@ export function ProfilePage() {
             <Window title={t('profile.signIn.title')} bodyClassName="p-4">
               <SignInMethods me={me.data} />
             </Window>
+            {mayUpload && (
+              <Window title={t('saveWatcher.title')} bodyClassName="p-4">
+                <AccountUploadSection />
+              </Window>
+            )}
             {me.data.serverOwner && (
               <Window title={t('profile.invite.title')} bodyClassName="p-4">
                 <GeneralInvite />

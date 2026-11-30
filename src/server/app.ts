@@ -19,7 +19,8 @@ import { registerImportRoutes } from './http/import.js';
 import { registerResourceNodeRoutes } from './http/resourceNodes.js';
 import { registerRouteRoutes } from './http/routes.js';
 import { registerSnapshotRoutes } from './http/snapshots.js';
-import { registerSaveRoutes, SAVE_UPLOAD_ROUTE } from './http/saves.js';
+import { ACCOUNT_SAVE_UPLOAD_ROUTE, registerSaveRoutes, SAVE_UPLOAD_ROUTE } from './http/saves.js';
+import { registerApiKeyRoutes } from './http/apiKeys.js';
 import { registerUploadTokenRoutes } from './http/uploadTokens.js';
 import { registerEventRoutes } from './http/events.js';
 import { registerActivityRoutes } from './http/activity.js';
@@ -57,11 +58,11 @@ const SECURITY_HEADERS: [string, string][] = [
 ];
 const LIMITED_ROUTES = /^\/(api|auth|invite)(\/|$)/;
 /**
- * Routes that authenticate with a bearer token and never read the session cookie (the save watcher's upload). A
+ * Routes that authenticate with a bearer token and never read the session cookie (the save watcher's uploads). A
  * cross-site page cannot set `Authorization`, so the Origin and JSON checks do not apply. Matched on the route
  * pattern: a request only matches when it reaches that handler.
  */
-const BEARER_ROUTES = new Set([`POST ${SAVE_UPLOAD_ROUTE}`]);
+const BEARER_ROUTES = new Set([`POST ${SAVE_UPLOAD_ROUTE}`, `POST ${ACCOUNT_SAVE_UPLOAD_ROUTE}`]);
 
 /** GET/HEAD on anything that is not an API, auth or invite route (matched on the route pattern, so encoding cannot dodge it). */
 function isStaticGet(req: FastifyRequest): boolean {
@@ -155,6 +156,7 @@ export async function buildApp(input: AppDeps): Promise<FastifyInstance> {
   app.addHook('onClose', async () => saveParser.close());
   registerSaveRoutes(app, { ...deps, saveParser });
   registerUploadTokenRoutes(app, deps);
+  registerApiKeyRoutes(app, deps);
   registerEventRoutes(app, deps);
   registerInviteRoutes(app, deps);
   registerPoiImageReportRoutes(app, deps);

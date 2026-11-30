@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# ficsmap save watcher: uploads every new Satisfactory save in a folder to a ficsmap world.
+# ficsmap save watcher: uploads every new Satisfactory save in a folder to ficsmap, into your world of its session.
 #
 # @@GENERATED@@
-# KEEP THIS FILE PRIVATE: it contains the upload token of your world. Anyone with it can upload saves there.
-# Revoke the token in the world's settings ("Automatic upload") if the file gets out.
+# KEEP THIS FILE PRIVATE: it contains your account's API key. Anyone with it can upload saves to your worlds.
+# Revoke the key in your profile ("Automatic upload") if the file gets out.
 #
 # Needs bash 4.3+, curl and sha256sum. Uses inotifywait (inotify-tools) when it is installed, else it checks the folder
-# every POLL_SECONDS. It sends nothing but the save file, its name and the token to SERVER_URL.
+# every POLL_SECONDS. It sends nothing but the save file, its name and the key to SERVER_URL. The server puts each
+# save into the world whose session it belongs to, among the worlds you own or administer.
 #
 # Usage: ./ficsmap-watch.sh          watch the folder until stopped (Ctrl+C)
 #        ./ficsmap-watch.sh --once   upload what is new and exit (for cron or a test)
@@ -19,8 +20,7 @@ unset LD_LIBRARY_PATH LD_PRELOAD
 # --- Settings (written by ficsmap; FICSMAP_SAVE_DIR, FICSMAP_STATE_DIR, FICSMAP_POLL_SECONDS and
 # FICSMAP_UPLOAD_INTERVAL_MINUTES override them) ---
 SERVER_URL=@@SERVER_URL@@
-WORLD_ID=@@WORLD_ID@@
-UPLOAD_TOKEN=@@TOKEN@@
+API_KEY=@@API_KEY@@
 SAVE_DIR=@@SAVE_DIR@@
 # Only saves whose file name starts with "<session>_" for one of these sessions, e.g. ('Letz Fetz' 'Second world')
 # (empty (): every save; the server still checks the session).
@@ -64,8 +64,7 @@ esac
 [[ -n $STATE_DIR ]] || STATE_DIR=${XDG_STATE_HOME:-$HOME/.local/state}/ficsmap
 
 [[ $SERVER_URL =~ ^https?://[^[:space:]/]+(/[^[:space:]]*)?$ ]] || die "SERVER_URL is not an http(s) URL: $SERVER_URL"
-[[ $WORLD_ID =~ ^[0-9a-fA-F-]{36}$ ]] || die "WORLD_ID is not a world id: $WORLD_ID"
-[[ $UPLOAD_TOKEN =~ ^fsm_[0-9]+_[A-Za-z0-9_-]{43}$ ]] || die "UPLOAD_TOKEN is not a ficsmap upload token"
+[[ $API_KEY =~ ^fsk_[0-9]+_[A-Za-z0-9_-]{43}$ ]] || die "API_KEY is not a ficsmap API key"
 if ! [[ $POLL_SECONDS =~ ^[0-9]+$ ]] || ((POLL_SECONDS < 5)); then
   die "POLL_SECONDS must be a whole number of at least 5"
 fi
@@ -86,10 +85,10 @@ for tool in curl sha256sum stat find sort od; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is missing; please install it"
 done
 
-UPLOAD_URL="${SERVER_URL%/}/api/worlds/$WORLD_ID/saves"
+UPLOAD_URL="${SERVER_URL%/}/api/saves"
 mkdir -p "$STATE_DIR"
 chmod 700 "$STATE_DIR" 2>/dev/null || true
-STATE_FILE="$STATE_DIR/uploaded-$WORLD_ID.txt"
+STATE_FILE="$STATE_DIR/uploaded.txt"
 FIRST_RUN=0
 [[ -f $STATE_FILE ]] || FIRST_RUN=1
 touch "$STATE_FILE"
@@ -194,17 +193,17 @@ json_field() {
 }
 
 # One upload. Returns 0 accepted (imported or added to the timeline), 3 done without counting as an upload (already
-# in the world, or refused for good), 1 try again later, 2 the token was refused.
+# in the world, or refused for good), 1 try again later, 2 the key was refused.
 upload_once() {
   local f=$1 name resp code status rc
   name=$(urlencode "${f##*/}")
   resp=$(mktemp)
-  # The token goes in through curl's config on stdin, so it never shows in the process list.
+  # The key goes in through curl's config on stdin, so it never shows in the process list.
   code=$(curl -sS --proto '=http,https' --connect-timeout 20 --max-time 900 \
     -o "$resp" -w '%{http_code}' -K - \
     -H 'Content-Type: application/octet-stream' -H "X-Save-Name: $name" \
     --data-binary "@$f" "$UPLOAD_URL" <<EOF
-header = "Authorization: Bearer $UPLOAD_TOKEN"
+header = "Authorization: Bearer $API_KEY"
 EOF
   ) || code=000
   case $code in
@@ -213,9 +212,9 @@ EOF
       rc=0
       [[ $code == 201 ]] || rc=3
       case $status in
-        imported) log "Imported ${f##*/}: $(json_field "$resp" newlyChecked) newly checked, factory snapshot $(json_field "$resp" snapshot)." ;;
-        snapshot) log "Added ${f##*/} to the timeline (older than the last import)." ;;
-        duplicate) log "${f##*/} is already in the world." ;;
+        imported) log "Imported ${f##*/} into \"$(json_field "$resp" name)\": $(json_field "$resp" newlyChecked) newly checked, factory snapshot $(json_field "$resp" snapshot)." ;;
+        snapshot) log "Added ${f##*/} to the timeline of \"$(json_field "$resp" name)\" (older than the last import)." ;;
+        duplicate) log "${f##*/} is already in \"$(json_field "$resp" name)\"." ;;
         *) log "Uploaded ${f##*/} (HTTP $code)." ;;
       esac
       rm -f "$resp"; return "$rc" ;;
@@ -223,7 +222,7 @@ EOF
       log "Server refused ${f##*/} (HTTP $code): $(json_field "$resp" message). It is not tried again."
       rm -f "$resp"; return 3 ;;
     401 | 403 | 404)
-      log "ERROR: the server refused the upload token (HTTP $code). It may have been revoked: create a new one in the world's settings and download the script again."
+      log "ERROR: the server refused the API key (HTTP $code). It may have been revoked: create a new one in your profile (\"Automatic upload\") and download the script again."
       rm -f "$resp"; return 2 ;;
     000)
       log "Could not reach $SERVER_URL; will try again."
@@ -234,7 +233,7 @@ EOF
   esac
 }
 
-# Uploads with retries (10 s, 30 s, 90 s); after that the save waits 10 minutes (an hour when the token was refused).
+# Uploads with retries (10 s, 30 s, 90 s); after that the save waits 10 minutes (an hour when the key was refused).
 upload() {
   local f=$1 h=$2 attempt rc
   log "Uploading ${f##*/} ..."
@@ -309,7 +308,7 @@ if ((HAVE_INOTIFY)); then how="inotify, checking every ${POLL_SECONDS}s as well"
 sessions="any session"
 if ((${#SESSIONS[@]})); then printf -v sessions '%s, ' "${SESSIONS[@]}"; sessions=${sessions%, }; fi
 if ((INTERVAL_SECONDS)); then limit="at most one upload per $UPLOAD_INTERVAL_MINUTES min"; else limit="no upload interval"; fi
-log "ficsmap save watcher: $SAVE_DIR -> $SERVER_URL (world $WORLD_ID, $sessions, $UPLOAD_MODE, $limit, $how)"
+log "ficsmap save watcher: $SAVE_DIR -> $SERVER_URL ($sessions, $UPLOAD_MODE, $limit, $how)"
 read_last_upload
 
 process
