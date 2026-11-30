@@ -16,6 +16,10 @@ export type ApiErrorCode =
   | 'limit_reached'
   /** An uploaded save belongs to another session than the world's (save watcher). */
   | 'session_mismatch'
+  /** `POST /api/saves`: none of the account's worlds (as owner or admin) belongs to the save's session. */
+  | 'no_world'
+  /** `POST /api/saves`: more than one of the account's worlds belongs to the save's session. */
+  | 'ambiguous_world'
   /** The server cannot take the request now (the save parse queue is full); try again later. */
   | 'busy'
   /** The server runs in maintenance mode (an older version on newer data): nothing is read or written. */
@@ -192,6 +196,24 @@ export interface CreatedUploadTokenDto {
   secret: string;
 }
 
+/** An API key of the signed-in account (`GET /api/me/api-keys`); the secret is never listed. */
+export interface ApiKeyDto {
+  id: number;
+  label: string;
+  createdAt: number;
+  lastUsedAt: number | null;
+}
+
+export interface ApiKeyInput {
+  label: string;
+}
+
+/** `POST /api/me/api-keys`: the new key and its secret, shown this once. */
+export interface CreatedApiKeyDto {
+  key: ApiKeyDto;
+  secret: string;
+}
+
 /**
  * `POST /api/worlds/:id/saves` (save watcher): `imported` = newer than the world's last import, applied like an import
  * and stored as a snapshot; `snapshot` = older, stored for the timeline only; `duplicate` = the world has it already.
@@ -212,4 +234,6 @@ export interface SaveUploadResultDto {
   snapshot: boolean;
   /** Why no snapshot was stored, when that matters (`limit_reached`, `thinned`, `no_factory`, `invalid_factory`). */
   note?: string;
+  /** The world the save went to (`POST /api/saves` picks it by the save's session). */
+  world: { id: string; name: string };
 }

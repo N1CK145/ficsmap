@@ -1820,20 +1820,25 @@
   },
   "saveWatcher": {
     "title": "Automatic upload",
-    "intro": "A small script on your PC or server watches the save folder and uploads every new save to this world. ficsmap reads it like an import: checks, resource nodes and the factory timeline.",
+    "intro": "A small script on your PC or server watches the save folder and uploads every new save. ficsmap puts each save into your world of its session, among the worlds you own or administer, and reads it like an import: checks, resource nodes and the factory timeline. One key and one script cover all your worlds.",
+    "worldIntro": "The automatic upload is set up in your profile: one API key and one script for all worlds you own or administer. Each save goes into the world of its session.",
+    "toProfile": "Set up in the profile",
+    "legacy": {
+      "title": "Older upload keys of this world",
+      "hint": "From scripts made for this world only. They keep working; revoke them once your scripts use an API key from your profile."
+    },
     "copy": "Copy",
     "copied": "Copied ✓",
     "tokens": {
-      "title": "Upload keys",
+      "title": "API keys",
       "none": "No key yet.",
       "loadFailed": "The keys could not be loaded.",
       "label": "Name of the new key",
       "labelPlaceholder": "e.g. Gaming PC",
       "create": "Create key",
-      "anySession": "Accept saves of any session",
-      "anySessionHint": "Otherwise ficsmap refuses saves that belong to another session than this world.",
       "anySessionBadge": "any session",
       "created": "Created {date} by {name}",
+      "createdAt": "Created {date}",
       "neverUsed": "never used",
       "lastUsed": "last used {date}",
       "revoke": "Revoke",
@@ -1843,9 +1848,9 @@
       "revoked": "Key revoked",
       "revokeFailed": "The key could not be revoked. Please try again.",
       "createFailed": "The key could not be created. Please try again.",
-      "limit": "A world has at most 20 keys. Revoke one you no longer need.",
+      "limit": "An account has at most 20 keys. Revoke one you no longer need.",
       "createdTitle": "Key “{name}” created",
-      "secretLabel": "New upload key",
+      "secretLabel": "New API key",
       "secretHint": "Shown only now. It is also in the script you download below."
     },
     "platform": {
@@ -1856,7 +1861,7 @@
     },
     "script": {
       "title": "Script",
-      "token": "Upload key",
+      "token": "API key",
       "tokenHint": "Create a key above or paste one you still have.",
       "tokenFromNew": "The new key is filled in.",
       "folder": "Save folder",
@@ -1865,7 +1870,7 @@
       "presetOwn": "Own folder",
       "folderHint": "Sub-folders (such as the one named after your Steam or Epic ID) are searched too.",
       "session": "Session names",
-      "sessionHint": "Only files whose name starts with “session name_”. Separate several sessions with commas. Empty: every save.",
+      "sessionHint": "Optional. Only files whose name starts with “session name_”; separate several with commas. Empty: every save (each goes to the world of its session).",
       "poll": "Check every",
       "seconds": "s",
       "pollHint": "{min}–{max} seconds. The script usually notices new files at once; this is the fallback.",
@@ -1879,18 +1884,17 @@
         "all": "Every new save",
         "allHint": "With 0 minutes between uploads, every new save, oldest first; older ones go to the timeline. Otherwise like “Only the newest save”, and the skipped ones are logged."
       },
-      "warning": "The file contains your upload key. Keep it private: anyone who has it can upload saves to this world.",
+      "warning": "The file contains your API key. Keep it private: anyone who has it can upload saves to the worlds you own or administer.",
       "download": "Download {file}",
       "downloaded": "Downloaded"
     },
     "problems": {
-      "token": "Create or paste an upload key first.",
+      "token": "Create or paste an API key first.",
       "saveDir": "Enter the save folder.",
       "sessionFilter": "A session name contains invalid characters or is too long (at most 50 names).",
       "pollSeconds": "Check every 5 to 3600 seconds.",
       "intervalMinutes": "At most one upload every 0 to 1440 minutes.",
-      "serverUrl": "This server's address cannot be used.",
-      "worldId": "Invalid world."
+      "serverUrl": "This server's address cannot be used."
     },
     "run": {
       "title": "Run it",

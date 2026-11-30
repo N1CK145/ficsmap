@@ -153,6 +153,19 @@ CREATE TABLE poi_image_reports(id INTEGER PRIMARY KEY AUTOINCREMENT,
 CREATE INDEX poi_image_reports_reporter ON poi_image_reports(reporter_id, poi_id, image_hash);
 CREATE INDEX poi_image_reports_poi ON poi_image_reports(poi_id, image_hash);
 `,
+  // 12: API keys of an account (src/server/domain/apiKeys.ts). A key is `fsk_<id>_<secret>`; only the SHA-256 of the
+  // secret is stored. The save watcher uploads with it to `POST /api/saves`, which picks the world by the save's
+  // session among the worlds the key's user owns or administers.
+  `
+CREATE TABLE api_keys(id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INT NOT NULL REFERENCES users ON DELETE CASCADE,
+      label TEXT NOT NULL,
+      secret_hash BLOB NOT NULL,
+      created_at INT NOT NULL,
+      last_used_at INT,
+      revoked_at INT);
+CREATE INDEX api_keys_user ON api_keys(user_id);
+`,
 ];
 
 export function migrate(db: Db): void {

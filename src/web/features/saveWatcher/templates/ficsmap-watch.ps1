@@ -1,12 +1,13 @@
 <#
-ficsmap save watcher: uploads every new Satisfactory save in a folder to a ficsmap world.
+ficsmap save watcher: uploads every new Satisfactory save in a folder to ficsmap, into your world of its session.
 
 @@GENERATED@@
-KEEP THIS FILE PRIVATE: it contains the upload token of your world. Anyone with it can upload saves there.
-Revoke the token in the world's settings ("Automatic upload") if the file gets out.
+KEEP THIS FILE PRIVATE: it contains your account's API key. Anyone with it can upload saves to your worlds.
+Revoke the key in your profile ("Automatic upload") if the file gets out.
 
 Runs on Windows PowerShell 5.1 and PowerShell 7. Watches the folder (FileSystemWatcher) and also checks it every
-PollSeconds. It sends nothing but the save file, its name and the token to ServerUrl.
+PollSeconds. It sends nothing but the save file, its name and the key to ServerUrl. The server puts each save into
+the world whose session it belongs to, among the worlds you own or administer.
 
 Usage: powershell -ExecutionPolicy Bypass -File ficsmap-watch.ps1          watch until stopped (Ctrl+C)
        powershell -ExecutionPolicy Bypass -File ficsmap-watch.ps1 -Once    upload what is new and exit
@@ -21,8 +22,7 @@ Set-StrictMode -Version 2.0
 # --- Settings (written by ficsmap; FICSMAP_SAVE_DIR, FICSMAP_STATE_DIR, FICSMAP_POLL_SECONDS and
 # FICSMAP_UPLOAD_INTERVAL_MINUTES override them) ---
 $ServerUrl = @@SERVER_URL@@
-$WorldId = @@WORLD_ID@@
-$UploadToken = @@TOKEN@@
+$ApiKey = @@API_KEY@@
 $SaveDir = @@SAVE_DIR@@
 # Only saves whose file name starts with "<session>_" for one of these sessions, e.g. @('Letz Fetz', 'Second world')
 # (empty @(): every save; the server still checks the session).
@@ -62,8 +62,7 @@ function Stop-WithError([string]$Message) {
 }
 
 if ($ServerUrl -notmatch '^https?://[^\s/]+(/\S*)?$') { Stop-WithError "ServerUrl is not an http(s) URL: $ServerUrl" }
-if ($WorldId -notmatch '^[0-9a-fA-F-]{36}$') { Stop-WithError "WorldId is not a world id: $WorldId" }
-if ($UploadToken -cnotmatch '^fsm_[0-9]+_[A-Za-z0-9_-]{43}$') { Stop-WithError 'UploadToken is not a ficsmap upload token' }
+if ($ApiKey -cnotmatch '^fsk_[0-9]+_[A-Za-z0-9_-]{43}$') { Stop-WithError 'ApiKey is not a ficsmap API key' }
 if ($PollSeconds -lt 5) { Stop-WithError 'PollSeconds must be at least 5' }
 if ($UploadIntervalMinutes -lt 0 -or $UploadIntervalMinutes -gt 1440) { Stop-WithError 'UploadIntervalMinutes must be from 0 to 1440' }
 if ($UploadMode -ne 'newest' -and $UploadMode -ne 'all') { Stop-WithError 'UploadMode must be newest or all' }
@@ -75,10 +74,10 @@ if ($PSVersionTable.PSVersion.Major -lt 6) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 }
 
-$UploadUrl = $ServerUrl.TrimEnd('/') + "/api/worlds/$WorldId/saves"
+$UploadUrl = $ServerUrl.TrimEnd('/') + '/api/saves'
 $null = New-Item -ItemType Directory -Force -Path $StateDir
-$StateFile = Join-Path $StateDir "uploaded-$WorldId.txt"
-$LogFile = Join-Path $StateDir "watch-$WorldId.log"
+$StateFile = Join-Path $StateDir 'uploaded.txt'
+$LogFile = Join-Path $StateDir 'watch.log'
 $FirstRun = -not (Test-Path -LiteralPath $StateFile)
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 
@@ -170,7 +169,7 @@ function Send-Save([IO.FileInfo]$File) {
         Method             = 'Post'
         InFile             = $File.FullName
         ContentType        = 'application/octet-stream'
-        Headers            = @{ 'Authorization' = "Bearer $UploadToken"; 'X-Save-Name' = [Uri]::EscapeDataString($File.Name) }
+        Headers            = @{ 'Authorization' = "Bearer $ApiKey"; 'X-Save-Name' = [Uri]::EscapeDataString($File.Name) }
         UseBasicParsing    = $true
         TimeoutSec         = 900
         MaximumRedirection = 0
@@ -199,18 +198,19 @@ function Get-Field($Json, [string]$Name) {
 }
 
 # 0 accepted (imported or added to the timeline), 3 done without counting as an upload (already in the world, or
-# refused for good), 1 try again later, 2 the token was refused.
+# refused for good), 1 try again later, 2 the key was refused.
 function Invoke-UploadOnce([IO.FileInfo]$File) {
     $res = Send-Save $File
     $json = $null
     try { $json = $res.Body | ConvertFrom-Json } catch { }
     $name = $File.Name
+    $worldName = Get-Field (Get-Field $json 'world') 'name'
     switch ($res.Code) {
         { $_ -eq 200 -or $_ -eq 201 } {
             switch (Get-Field $json 'status') {
-                'imported' { Write-Log ("Imported {0}: {1} newly checked, factory snapshot {2}." -f $name, (Get-Field $json 'newlyChecked'), (Get-Field $json 'snapshot')) }
-                'snapshot' { Write-Log "Added $name to the timeline (older than the last import)." }
-                'duplicate' { Write-Log "$name is already in the world." }
+                'imported' { Write-Log ('Imported {0} into "{1}": {2} newly checked, factory snapshot {3}.' -f $name, $worldName, (Get-Field $json 'newlyChecked'), (Get-Field $json 'snapshot')) }
+                'snapshot' { Write-Log ('Added {0} to the timeline of "{1}" (older than the last import).' -f $name, $worldName) }
+                'duplicate' { Write-Log ('{0} is already in "{1}".' -f $name, $worldName) }
                 default { Write-Log "Uploaded $name (HTTP $($res.Code))." }
             }
             if ($res.Code -eq 201) { return 0 }
@@ -221,7 +221,7 @@ function Invoke-UploadOnce([IO.FileInfo]$File) {
             return 3
         }
         { $_ -in 401, 403, 404 } {
-            Write-Log "ERROR: the server refused the upload token (HTTP $($res.Code)). It may have been revoked: create a new one in the world's settings and download the script again."
+            Write-Log "ERROR: the server refused the API key (HTTP $($res.Code)). It may have been revoked: create a new one in your profile (`"Automatic upload`") and download the script again."
             return 2
         }
         0 {
@@ -235,7 +235,7 @@ function Invoke-UploadOnce([IO.FileInfo]$File) {
     }
 }
 
-# Uploads with retries (10 s, 30 s, 90 s); after that the save waits 10 minutes (an hour when the token was refused).
+# Uploads with retries (10 s, 30 s, 90 s); after that the save waits 10 minutes (an hour when the key was refused).
 function Invoke-Upload([IO.FileInfo]$File, [string]$Hash) {
     Write-Log "Uploading $($File.Name) ..."
     for ($attempt = 1; $attempt -le 4; $attempt++) {
@@ -304,7 +304,7 @@ function Invoke-Scan {
 
 $filterText = if ($Sessions.Count) { $Sessions -join ', ' } else { 'any session' }
 $limitText = if ($IntervalSeconds -gt 0) { "at most one upload per $UploadIntervalMinutes min" } else { 'no upload interval' }
-Write-Log "ficsmap save watcher: $SaveDir -> $ServerUrl (world $WorldId, $filterText, $UploadMode, $limitText, watching and checking every ${PollSeconds}s)"
+Write-Log "ficsmap save watcher: $SaveDir -> $ServerUrl ($filterText, $UploadMode, $limitText, watching and checking every ${PollSeconds}s)"
 
 Invoke-Scan
 if ($Once) { exit 0 }

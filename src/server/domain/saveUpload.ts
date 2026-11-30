@@ -10,9 +10,9 @@ import { encodeSnapshot, parseSnapshot, storeSnapshot } from './snapshots.js';
 import { lastImportOf, type WorldRow } from './worlds.js';
 
 /**
- * Rules of the save watcher's upload (`POST /api/worlds/:id/saves`): which session a world expects, whether a save is
- * newer than the world's last import (then it is imported) or older (then only its factory snapshot is kept), and
- * whether the world has it already.
+ * Rules of the save watcher's upload (`POST /api/saves`, and the older `POST /api/worlds/:id/saves`): which session a
+ * world expects, which world a save of an account goes to, whether a save is newer than the world's last import (then
+ * it is imported) or older (then only its factory snapshot is kept), and whether the world has it already.
  */
 
 /** The session a world's saves belong to: its last import's, else its newest snapshot's, else none yet (as the browser's "Add older saves"). */
@@ -22,6 +22,27 @@ export function worldSession(db: Db, world: WorldRow): string | undefined {
   const r = db.prepare('SELECT session_name FROM factory_snapshots WHERE world_id = ? ORDER BY save_time DESC, id DESC LIMIT 1')
     .get(world.id) as { session_name: string } | undefined;
   return r?.session_name;
+}
+
+/**
+ * The world a save of this session goes to when an account key uploads it: among the worlds the user owns or
+ * administers now, the one whose session (`worldSession`) is the save's. 409 `no_world` when none is, 409
+ * `ambiguous_world` (naming them) when several are. A world without any save yet has no session and is never picked.
+ */
+export function findUploadWorld(db: Db, userId: number, sessionName: string): WorldRow {
+  const worlds = db.prepare(
+    `SELECT w.* FROM worlds w JOIN world_members m ON m.world_id = w.id
+      WHERE m.user_id = ? AND (w.owner_id = ? OR m.role = 'admin') ORDER BY w.name, w.id`,
+  ).all(userId, userId) as WorldRow[];
+  const matches = worlds.filter(w => worldSession(db, w) === sessionName);
+  if (matches.length === 0) {
+    throw new HttpError(409, 'no_world', `None of your worlds (as owner or admin) belongs to the session "${sessionName}"; import one of its saves into a world in the browser first`);
+  }
+  if (matches.length > 1) {
+    const names = matches.map(w => `"${w.name}"`).join(', ');
+    throw new HttpError(409, 'ambiguous_world', `Several of your worlds belong to the session "${sessionName}" (${names}); keep only one of them for this session`);
+  }
+  return matches[0]!;
 }
 
 export type UploadPlan = 'import' | 'snapshot' | 'duplicate';
@@ -68,7 +89,10 @@ export async function applyUpload(
   const { world, plan, result, userId, now } = input;
   const meta = { ...result.meta, saveTime: Math.trunc(result.meta.saveTime) };
   const events: SseEvent[] = [];
-  const dto: SaveUploadResultDto = { status: plan === 'import' ? 'imported' : 'snapshot', sessionName: meta.sessionName, saveTime: meta.saveTime, snapshot: false };
+  const dto: SaveUploadResultDto = {
+    status: plan === 'import' ? 'imported' : 'snapshot', sessionName: meta.sessionName, saveTime: meta.saveTime, snapshot: false,
+    world: { id: world.id, name: world.name },
+  };
 
   // Checked against the upload format (as a browser's upload would be) and encoded before anything is written. A
   // snapshot that does not fit is left out; the import still counts.

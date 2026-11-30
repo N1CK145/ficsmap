@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
+### Added
+
+- Account API keys (profile → "Automatic upload"): one key and one save watcher script for all worlds you own or administer. The script uploads to `POST /api/saves`; the server puts each save into your world of the save's session, among the worlds where you are owner or admin at the time of the upload, and refuses it with 409 `no_world` (no such world yet; import one save in the browser first) or `ambiguous_world` (several of your worlds have that session). Keys are shown once, revocable, at most 20 per account (migration 12, `GET`/`POST /api/me/api-keys`, `DELETE /api/me/api-keys/:id`). The upload answer names the world, and the scripts log it.
+
+### Changed
+
+- The save watcher script no longer belongs to one world: it holds the account's API key instead of a world id and upload token, and keeps its list of uploaded saves in `uploaded.txt` (PowerShell log `watch.log`). The session filter is optional and empty by default.
+- World settings → "Automatic upload" now points to the profile. It still lists the world's upload keys from scripts made per world, so they can be revoked; those scripts keep working, but new world keys are no longer offered.
+
 ## [0.4.1] - 2026-11-30
 
 ### Changed
