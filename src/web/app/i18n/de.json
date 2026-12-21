@@ -785,6 +785,13 @@
     "miner": "Miner",
     "clock": "Taktrate der Extraktoren",
     "steps": "Produktionsschritte",
+    "built": {
+      "badge": "Gebaut",
+      "check": "{item} gebaut",
+      "long": "Bereits gebaut",
+      "progress": "{done}/{total} gebaut",
+      "progressLong": "{done} von {total} Schritten gebaut"
+    },
     "howMade": "Hergestellt mit",
     "option": {
       "recipe": "{recipe} ({machine})",

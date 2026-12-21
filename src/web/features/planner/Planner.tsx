@@ -32,6 +32,7 @@ import { ItemPicker } from './ItemPicker.js';
 import { PlanDiagram } from './PlanDiagram.js';
 import { StepList } from './StepList.js';
 import { StepPanel } from './StepPanel.js';
+import { buildable } from './stepText.js';
 import { parseNumber, usePlanner, usePlannerView, type PlannerMode, type PlannerView } from './usePlanner.js';
 import { useRecipes } from './useRecipes.js';
 
@@ -175,8 +176,18 @@ function Steps({ steps, index, lang, minerId, defaultPurity, limits }: StepsProp
     { value: 'diagram', label: viewLabel(<FlowIcon />, t('planner.viewOption.diagram')) },
     { value: 'list', label: viewLabel(<MenuIcon />, t('planner.viewOption.list')) },
   ];
+  // How many of the steps with buildings are ticked off as built.
+  const ticked = usePlanner(s => s.built);
+  const withBuildings = steps.filter(buildable);
+  const done = withBuildings.filter(st => ticked.includes(st.item)).length;
   const actions = (
     <span className="flex flex-wrap items-center justify-end gap-2">
+      {withBuildings.length > 0 && (
+        <span className="text-sm whitespace-nowrap text-muted tabular-nums" title={t('planner.built.progressLong', { done, total: withBuildings.length })}>
+          <span aria-hidden="true">{t('planner.built.progress', { done, total: withBuildings.length })}</span>
+          <span className="sr-only">{t('planner.built.progressLong', { done, total: withBuildings.length })}</span>
+        </span>
+      )}
       {view === 'diagram' && <DirectionSwitch value={direction} onChange={setDirection} />}
       <SegmentedControl label={t('planner.view')} options={views} value={view} onChange={setView} />
     </span>

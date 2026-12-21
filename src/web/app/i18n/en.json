@@ -785,6 +785,13 @@
     "miner": "Miner",
     "clock": "Extractor clock speed",
     "steps": "Production steps",
+    "built": {
+      "badge": "Built",
+      "check": "{item} built",
+      "long": "Already built",
+      "progress": "{done}/{total} built",
+      "progressLong": "{done} of {total} steps built"
+    },
     "howMade": "Made by",
     "option": {
       "recipe": "{recipe} ({machine})",
