@@ -82,7 +82,7 @@ describe('production planner', () => {
     initI18n(['en']);
     localStorage.clear();
     // The step tests below use the list view; the diagram has its own tests.
-    usePlanner.setState({ targets: [{ key: 1, item: null, rate: '60' }], choices: {}, steps: {}, settings: { miner: null, clock: '100', purity: 'normal' }, view: 'list', mode: 'rate', nodes: [] });
+    usePlanner.setState({ targets: [{ key: 1, item: null, rate: '60' }], choices: {}, steps: {}, settings: { miner: null, clock: '100', purity: 'normal' }, view: 'list', mode: 'rate', nodes: [], built: [] });
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -199,9 +199,9 @@ describe('production planner', () => {
     await openAndPick('plate');
     expect(screen.getByRole('combobox', { name: 'Item 1' })).toHaveValue('plate');
 
-    // One row per step under one header: item (with its inputs), rate, buildings, power.
+    // One row per step under one header: item (with its inputs), rate, buildings, power, built.
     const table = screen.getByRole('table');
-    expect(within(table).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Item', 'Per minute', 'Buildings', 'Power']);
+    expect(within(table).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Item', 'Per minute', 'Buildings', 'Power', 'Built']);
     expect(within(table).getAllByRole('rowheader').map(h => h.querySelector('button')!.textContent)).toEqual(['plate', 'ingot', 'ore']);
     const plate = stepOf('plate');
     expect(within(plate.cells[1]!).getByText('60/min')).toBeInTheDocument();
@@ -455,6 +455,54 @@ describe('production planner', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('These recipes form a loop that uses up at least as much as it makes: a, b. Choose another recipe for one of them, or have one supplied from outside.');
   });
 
+  it('ticks off built steps, counts them, remembers them on the device and clears them on Start over', async () => {
+    const { toast } = setup();
+    await openAndPick('plate');
+    const steps = screen.getByRole('region', { name: 'Production steps' });
+    expect(within(steps).getByText('0/3 built')).toBeInTheDocument();
+    expect(within(steps).getByText('0 of 3 steps built')).toHaveClass('sr-only');
+
+    // The box ticks the step off without opening its panel; the row gets a badge.
+    await userEvent.click(within(stepOf('ingot')).getByRole('checkbox', { name: 'ingot built' }));
+    expect(screen.queryByRole('region', { name: 'Edit ingot' })).toBeNull();
+    expect(within(stepOf('ingot')).getByText('Built').parentElement).toHaveAttribute('title', 'Already built');
+    expect(within(stepOf('plate')).queryByText('Built')).toBeNull();
+    expect(within(steps).getByText('1/3 built')).toBeInTheDocument();
+    expect(loadPlanner()?.built).toEqual(['ingot']);
+
+    // The step panel ticks too, and shows the same state.
+    const editor = await openStep('ingot');
+    const box = within(editor).getByRole('checkbox', { name: 'Already built' });
+    expect(box).toBeChecked();
+    await userEvent.click(box);
+    expect(within(stepOf('ingot')).getByRole('checkbox', { name: 'ingot built' })).not.toBeChecked();
+    await userEvent.click(within(stepOf('plate')).getByRole('checkbox', { name: 'plate built' }));
+    expect(usePlanner.getState().built).toEqual(['plate']);
+
+    // Start over clears the ticks, its Undo brings them back.
+    await userEvent.click(screen.getByRole('button', { name: 'Start over' }));
+    expect(usePlanner.getState().built).toEqual([]);
+    act(() => toast.show.mock.calls[0]![0].action!.run());
+    expect(usePlanner.getState().built).toEqual(['plate']);
+  });
+
+  it('offers no box for a step without buildings of its own', async () => {
+    setup();
+    await openAndPick('plate');
+    await userEvent.selectOptions(within(await openStep('ingot')).getByLabelText('Made by'), 'Supplied from outside');
+    expect(within(stepOf('ingot')).queryByRole('checkbox')).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Edit ingot' })).queryByRole('checkbox')).toBeNull();
+    // Only plate is left with buildings.
+    expect(screen.getByText('0/1 built')).toBeInTheDocument();
+  });
+
+  it('keeps only well-formed built items from the device', () => {
+    localStorage.setItem('ficsmap:planner', JSON.stringify({ targets: [], built: ['plate', 3, 'plate', null, 'ore'] }));
+    expect(loadPlanner()?.built).toEqual(['plate', 'ore']);
+    localStorage.setItem('ficsmap:planner', JSON.stringify({ targets: [] }));
+    expect(loadPlanner()?.built).toEqual([]);
+  });
+
   it('adds and removes targets, and remembers the plan on the device', async () => {
     setup();
     await openAndPick('plate');
@@ -526,7 +574,7 @@ describe('production planner', () => {
     const box = await screen.findByRole('combobox', { name: 'Gegenstand 1' });
     await userEvent.type(box, 'plate-de');
     await userEvent.keyboard('{Enter}');
-    expect(within(screen.getByRole('table')).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Gegenstand', 'Pro Minute', 'Gebäude', 'Strom']);
+    expect(within(screen.getByRole('table')).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Gegenstand', 'Pro Minute', 'Gebäude', 'Strom', 'Gebaut']);
     expect(built('plate-de').getByText('3× Konstruktor')).toBeInTheDocument();
     const plate = await openStep('plate-de', 'plate-de bearbeiten');
     expect(within(plate).getByLabelText('Hergestellt mit')).toBeInTheDocument();
@@ -581,7 +629,7 @@ describe('production planner diagram', () => {
   beforeEach(() => {
     initI18n(['en']);
     localStorage.clear();
-    usePlanner.setState({ targets: [{ key: 1, item: null, rate: '60' }], choices: {}, steps: {}, settings: { miner: null, clock: '100', purity: 'normal' }, view: 'diagram', mode: 'rate', nodes: [] });
+    usePlanner.setState({ targets: [{ key: 1, item: null, rate: '60' }], choices: {}, steps: {}, settings: { miner: null, clock: '100', purity: 'normal' }, view: 'diagram', mode: 'rate', nodes: [], built: [] });
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -862,6 +910,17 @@ describe('production planner diagram', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'List' }));
     expect([...stepOf('ore').querySelectorAll('span[data-use="throttled"]:not([aria-hidden])')].map(e => e.textContent)).toContain('75 %');
     expect(stepOf('plate').querySelector('span[data-use="full"]')).toHaveTextContent('100 %');
+  });
+
+  it('marks a built step in the diagram and ticks it off in its panel', async () => {
+    setup();
+    await openAndPick('plate');
+    await userEvent.click(node('ingot'));
+    await userEvent.click(within(screen.getByRole('region', { name: 'Edit ingot' })).getByRole('checkbox', { name: 'Already built' }));
+    expect(within(node('ingot')).getByText('Built')).toBeInTheDocument();
+    expect(node('ingot')).toHaveAccessibleName(/; Already built(;|$)/);
+    expect(within(node('plate')).queryByText('Built')).toBeNull();
+    expect(screen.getByText('1/3 built')).toBeInTheDocument();
   });
 
   it('switches between diagram and list, remembers the view, and keeps the selected step open', async () => {

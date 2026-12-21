@@ -42,6 +42,11 @@ export interface StepUse {
   long: string;
 }
 
+/** Whether a step needs buildings of its own, so the player can tick it off as built (not supplied from outside, not covered by by-products). */
+export function buildable(step: Pick<PlanStep, 'choice' | 'machines'>): boolean {
+  return step.choice.kind !== 'external' && step.machines > 1e-9;
+}
+
 /** A step's building use as text, or undefined for a step without buildings. */
 export function stepUse(step: Pick<PlanStep, 'machines' | 'machinesCeil'>, lang: Lang, t: TFunction): StepUse | undefined {
   const value = stepUtilisation(step);
@@ -53,9 +58,10 @@ export function stepUse(step: Pick<PlanStep, 'machines' | 'machinesCeil'>, lang:
 
 /**
  * What the diagram's node and the list's row say about a step: shown as text and badges, and as one sentence for the
- * accessible name. `defaultPurity` is the settings' one: only a purity that differs gets a badge.
+ * accessible name. `defaultPurity` is the settings' one: only a purity that differs gets a badge. A step ticked off as
+ * `built` gets a "Built" badge first.
  */
-export function stepText(step: PlanStep, index: RecipeIndex, lang: Lang, t: TFunction, defaultPurity: Purity): StepText {
+export function stepText(step: PlanStep, index: RecipeIndex, lang: Lang, t: TFunction, defaultPurity: Purity, built = false): StepText {
   const name = itemName(index, step.item, lang);
   const rate = (item: string, value: number) => formatRate(index, item, value, lang, t);
   const external = step.choice.kind === 'external';
@@ -81,6 +87,7 @@ export function stepText(step: PlanStep, index: RecipeIndex, lang: Lang, t: TFun
   }
 
   const badges: StepBadge[] = [];
+  if (built && buildable(step)) badges.push({ text: t('planner.built.badge'), long: t('planner.built.long'), tone: 'success' });
   if (how?.alt) badges.push({ text: t('planner.diagram.alt'), long: how.long, parts: [], tone: 'accent' });
   if (step.purity && step.purity !== defaultPurity) {
     const text = t(`planner.purityOption.${step.purity}`);
