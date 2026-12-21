@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-21
+
 ### Added
 
 - Planner: tick off the steps you have built, in the list (new column "Built"), in a step's window or from the diagram's step window. Built steps get a "Built" badge, the steps' title bar counts them ("2/5 built"), and the ticks are remembered on the device with the plan; "Start over" clears them (Undo brings them back). Steps without buildings of their own (supplied from outside, covered by by-products) have nothing to tick.
