@@ -10,7 +10,7 @@ import { buildingName, ChoiceSelect, powerText, usePurityOptions } from './contr
 import { formatNumber, formatRate, itemName, type Lang } from './format.js';
 import { CycleBar, ItemSlot, MachineSection as Section, productionGrid, SLOT_LABEL, ShardSlots, SlotColumn } from './machineParts.js';
 import { Picture, SHARD_CLASS, StepPicture, UseMark } from './pictures.js';
-import { stepUse } from './stepText.js';
+import { buildable, stepUse } from './stepText.js';
 import { useTransportText } from './transport.js';
 import { usePlanner } from './usePlanner.js';
 
@@ -31,10 +31,13 @@ export interface StepPanelProps {
  * A selected step as the game's machine window (`Window`): the building's picture (the product pinned to it), "4×
  * Constructor" and what it makes in the title bar, then "Made by", the inputs, the production cycle and the outputs,
  * the clock speed with its slider (the exact count and the clock speed for whole buildings under it), the Power Shard
- * slots it needs and the power. Extractors show their node purity instead of inputs.
+ * slots it needs and the power. Extractors show their node purity instead of inputs. A step with buildings can be ticked
+ * off as built here too.
  */
 export function StepPanel({ step, index, lang, minerId, limits, onClose, closeLabel, className = '' }: StepPanelProps) {
   const { t } = useTranslation();
+  const done = usePlanner(s => s.built.includes(step.item));
+  const setBuilt = usePlanner(s => s.setBuilt);
   const name = itemName(index, step.item, lang);
   const external = step.choice.kind === 'external';
   const covered = !external && step.machines < 1e-9;
@@ -63,6 +66,12 @@ export function StepPanel({ step, index, lang, minerId, limits, onClose, closeLa
       className={className}
       bodyClassName="flex flex-col gap-4 overflow-y-auto p-3"
     >
+      {buildable(step) && (
+        <label className="flex cursor-pointer items-center gap-2 text-sm max-[899px]:min-h-11">
+          <input type="checkbox" checked={done} onChange={e => setBuilt(step.item, e.target.checked)} className="size-4 shrink-0 accent-accent focus-ring max-[899px]:size-5" />
+          {t('planner.built.long')}
+        </label>
+      )}
       <Section title={t('planner.panel.recipe')}>
         <ChoiceSelect item={step.item} choice={step.choice} index={index} lang={lang} minerId={minerId} />
       </Section>

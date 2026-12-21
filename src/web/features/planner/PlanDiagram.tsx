@@ -9,6 +9,7 @@ import { formatRate, type Lang } from './format.js';
 import { StepBadges, StepPicture, USE_STRIP, UseMark, UseStrip } from './pictures.js';
 import { stepText, type StepText, type StepUse } from './stepText.js';
 import { TransportMark, useTransportText } from './transport.js';
+import { usePlanner } from './usePlanner.js';
 
 type EdgeStyle = 'input' | 'byproduct' | 'loop';
 const EDGE_STYLES: readonly EdgeStyle[] = ['input', 'byproduct', 'loop'];
@@ -67,7 +68,8 @@ export function PlanDiagram({ steps, index, lang, selected, onSelect, onDismiss,
   // Wider labels than the default: the rate and the belt or pipeline tier it needs.
   const options = useMemo(() => ({ direction, labelWidth: 150 }), [direction]);
   const transport = useTransportText(index, lang);
-  const texts = new Map(steps.map(s => [s.item, stepText(s, index, lang, t, defaultPurity)]));
+  const built = usePlanner(s => s.built);
+  const texts = new Map(steps.map(s => [s.item, stepText(s, index, lang, t, defaultPurity, built.includes(s.item))]));
   return (
     <FlowDiagram
       fillScreen

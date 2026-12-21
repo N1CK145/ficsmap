@@ -5,8 +5,9 @@ import { GameIcon } from '../machineWiki/icons.js';
 import { powerText } from './controls.js';
 import { formatRate, itemName, type Lang } from './format.js';
 import { StepBadges, stepPicture, UseMark } from './pictures.js';
-import { stepText } from './stepText.js';
+import { buildable, stepText } from './stepText.js';
 import { TransportMark, useTransportText } from './transport.js';
+import { usePlanner } from './usePlanner.js';
 
 export interface StepListProps {
   steps: readonly PlanStep[];
@@ -29,11 +30,14 @@ const HEAD = 'py-2 font-display text-xs font-semibold tracking-wider text-muted 
  * The plan's steps as a table, one row per step (wanted items first, extraction last): the item with its badges and
  * its inputs as small chips ("Steel Ingot 300/min"), the rate, "4× Constructor" and the power. On a phone the buildings go under the rate and
  * the power is left out, so the item keeps its room. A row opens the same step panel as a node of the diagram; the
- * item's name is the row's button, for the keyboard.
+ * item's name is the row's button, for the keyboard. The last column ticks a step with buildings off as built (remembered
+ * on the device with the plan); a ticked row gets a "Built" badge.
  */
 export function StepList({ steps, index, lang, selected, onSelect, editorId, nodeId, defaultPurity }: StepListProps) {
   const { t } = useTranslation();
   const transport = useTransportText(index, lang);
+  const ticked = usePlanner(s => s.built);
+  const setBuilt = usePlanner(s => s.setBuilt);
   return (
     <table className="w-full border-collapse text-sm">
       <thead>
@@ -42,16 +46,18 @@ export function StepList({ steps, index, lang, selected, onSelect, editorId, nod
           <th scope="col" className={`${HEAD} pr-2 pl-3 sm:min-w-64 lg:min-w-[30rem]`}>{t('planner.list.item')}</th>
           <th scope="col" className={`${HEAD} px-2 text-right`}>{t('planner.list.rate')}</th>
           <th scope="col" className={`${HEAD} hidden w-full px-2 sm:table-cell`}>{t('planner.buildings')}</th>
-          <th scope="col" className={`${HEAD} hidden pr-3 pl-2 text-right md:table-cell`}>{t('planner.totalPower')}</th>
+          <th scope="col" className={`${HEAD} hidden pl-2 text-right md:table-cell`}>{t('planner.totalPower')}</th>
+          <th scope="col" className={`${HEAD} pr-3 pl-2 text-center`}>{t('planner.built.badge')}</th>
         </tr>
       </thead>
       <tbody>
         {steps.map(step => {
-          const text = stepText(step, index, lang, t, defaultPurity);
+          const done = ticked.includes(step.item);
+          const text = stepText(step, index, lang, t, defaultPurity, done);
           const isSelected = selected === step.item;
           const inputs = step.inputs.filter(f => f.rate > 1e-9);
           const picture = stepPicture(step);
-          const built = step.choice.kind !== 'external' && step.machines > 1e-9;
+          const built = buildable(step);
           const badges = text.wanted !== undefined || text.loop !== undefined || text.badges.length > 0;
           return (
             // The row is the pointer target; its button (bubbling its click) the keyboard's.
@@ -102,8 +108,19 @@ export function StepList({ steps, index, lang, selected, onSelect, editorId, nod
                   {text.use && <UseMark use={text.use} className="text-sm" />}
                 </span>
               </td>
-              <td className="hidden py-2 pr-3 pl-2 text-right leading-6 whitespace-nowrap text-muted tabular-nums md:table-cell">
+              <td className="hidden py-2 pl-2 text-right leading-6 whitespace-nowrap text-muted tabular-nums md:table-cell">
                 {built ? powerText(step.power, lang, t) : '–'}
+              </td>
+              <td className="py-2 pr-3 pl-2 text-center">
+                {built && (
+                  // The label is the touch target around the box: 44 px square on a phone. Its click only ticks, it does not open the step.
+                  <label onClick={e => e.stopPropagation()} className="inline-flex size-6 cursor-pointer items-center justify-center max-[899px]:-my-2.5 max-[899px]:size-11">
+                    <input
+                      type="checkbox" aria-label={t('planner.built.check', { item: text.name })} checked={done}
+                      onChange={e => setBuilt(step.item, e.target.checked)} className="size-4 accent-accent focus-ring max-[899px]:size-5"
+                    />
+                  </label>
+                )}
               </td>
             </tr>
           );

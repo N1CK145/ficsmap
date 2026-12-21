@@ -29,7 +29,7 @@ export interface PlannerNodeInput { key: number; resource: string | null; purity
 /** How the steps are shown: a diagram from top to bottom, or a list. */
 export type PlannerView = 'diagram' | 'list';
 
-/** What "Start over" clears, and what its Undo puts back (the view and the mode stay). */
+/** What "Start over" clears (the ticks of what is built too), and what its Undo puts back (the view and the mode stay). */
 export interface PlannerPlan {
   targets: PlannerTarget[];
   /** Per item the chosen recipe, extractor or "external"; missing = default. */
@@ -39,6 +39,8 @@ export interface PlannerPlan {
   settings: PlannerSettingsInput;
   /** The available nodes for the `nodes` mode. */
   nodes: PlannerNodeInput[];
+  /** The items whose step the player has ticked off as built in the game. */
+  built: string[];
 }
 
 export interface PlannerState extends PlannerPlan {
@@ -57,6 +59,8 @@ export interface PlannerState extends PlannerPlan {
   addNode(): void;
   setNode(key: number, patch: Partial<Omit<PlannerNodeInput, 'key'>>): void;
   removeNode(key: number): void;
+  /** Ticks an item's step off as built, or back. */
+  setBuilt(item: string, built: boolean): void;
   /** Back to an empty plan; the view stays. Returns the plan as it was, for `restore`. */
   reset(): PlannerPlan;
   /** Puts back a plan `reset` returned. */
@@ -118,7 +122,8 @@ export function loadPlanner(): Persisted | null {
         .filter(n => n && (n.resource === null || isStr(n.resource)) && isPurity(n.purity) && isStr(n.count) && (n.extractor === null || isStr(n.extractor)))
         .map((n, i) => ({ key: i + 1, resource: n.resource as string | null, purity: n.purity as Purity, count: n.count as string, extractor: n.extractor as string | null }))
       : [];
-    return { targets, choices, steps, settings, view, mode, nodes };
+    const built = Array.isArray(d.built) ? [...new Set((d.built as unknown[]).filter(isStr))] : [];
+    return { targets, choices, steps, settings, view, mode, nodes, built };
   } catch {
     return null;
   }
@@ -129,7 +134,7 @@ function save(s: Persisted): void {
     const choices = Object.fromEntries(Object.entries(s.choices).map(([k, c]) => [k, choiceKey(c)]));
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       targets: s.targets.map(t => ({ item: t.item, rate: t.rate })), choices, steps: s.steps, settings: s.settings, viewChoice: s.view,
-      mode: s.mode, nodes: s.nodes.map(({ key: _, ...n }) => n),
+      mode: s.mode, nodes: s.nodes.map(({ key: _, ...n }) => n), built: s.built,
     }));
   } catch {
     // Not remembering is fine.
@@ -144,7 +149,7 @@ function initial(): Persisted {
   if (stored && stored.targets.length > 0) return stored;
   return {
     targets: [emptyTarget(1)], choices: stored?.choices ?? {}, steps: stored?.steps ?? {}, settings: stored?.settings ?? { ...DEFAULT_SETTINGS },
-    view: stored?.view ?? null, mode: stored?.mode ?? 'rate', nodes: stored?.nodes ?? [],
+    view: stored?.view ?? null, mode: stored?.mode ?? 'rate', nodes: stored?.nodes ?? [], built: stored?.built ?? [],
   };
 }
 
@@ -155,8 +160,8 @@ function initial(): Persisted {
 export const usePlanner = create<PlannerState>()((set, get) => {
   const update = (patch: Partial<Persisted>) => {
     set(patch);
-    const { targets, choices, steps, settings, view, mode, nodes } = get();
-    save({ targets, choices, steps, settings, view, mode, nodes });
+    const { targets, choices, steps, settings, view, mode, nodes, built } = get();
+    save({ targets, choices, steps, settings, view, mode, nodes, built });
   };
   const nextKey = () => Math.max(0, ...get().targets.map(t => t.key)) + 1;
   const nextNodeKey = () => Math.max(0, ...get().nodes.map(n => n.key)) + 1;
@@ -190,12 +195,16 @@ export const usePlanner = create<PlannerState>()((set, get) => {
     addNode: () => update({ nodes: [...get().nodes, emptyNode(nextNodeKey())] }),
     setNode: (key, patch) => update({ nodes: get().nodes.map(n => (n.key === key ? { ...n, ...patch } : n)) }),
     removeNode: key => update({ nodes: get().nodes.filter(n => n.key !== key) }),
-    reset: () => {
-      const { targets, choices, steps, settings, nodes } = get();
-      update({ targets: [emptyTarget(1)], choices: {}, steps: {}, settings: { ...DEFAULT_SETTINGS }, nodes: get().mode === 'nodes' ? [emptyNode(1)] : [] });
-      return { targets, choices, steps, settings, nodes };
+    setBuilt: (item, built) => {
+      const rest = get().built.filter(i => i !== item);
+      update({ built: built ? [...rest, item] : rest });
     },
-    restore: plan => update({ targets: plan.targets, choices: plan.choices, steps: plan.steps, settings: plan.settings, nodes: plan.nodes }),
+    reset: () => {
+      const { targets, choices, steps, settings, nodes, built } = get();
+      update({ targets: [emptyTarget(1)], choices: {}, steps: {}, settings: { ...DEFAULT_SETTINGS }, nodes: get().mode === 'nodes' ? [emptyNode(1)] : [], built: [] });
+      return { targets, choices, steps, settings, nodes, built };
+    },
+    restore: plan => update({ targets: plan.targets, choices: plan.choices, steps: plan.steps, settings: plan.settings, nodes: plan.nodes, built: plan.built }),
   };
 });
 
